@@ -9,6 +9,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from sport_sessions import is_run, sport_mix_rows, summarize_sessions
+
 MOCK_ATHLETE_ID = 900001
 _FIXTURE_PATH = Path(__file__).with_name("activities.json")
 
@@ -123,7 +125,7 @@ def serialize_activity_detail(activity: dict, *, include_streams: bool = True) -
         "moving_time": int(moving),
         "moving_time_label": _format_duration(moving),
         "elapsed_time": int(activity.get("elapsed_time") or moving),
-        "pace": _format_pace(dist, moving) if sport == "Run" else None,
+        "pace": _format_pace(dist, moving) if is_run(activity) else None,
         "elevation_ft": round((activity.get("total_elevation_gain") or 0) * 3.28084, 0),
         "average_heartrate": activity.get("average_heartrate"),
         "max_heartrate": activity.get("max_heartrate"),
@@ -182,9 +184,8 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
         if ts >= window_start:
             in_window.append(activity)
 
-    runs = [a for a in in_window if a.get("type") == "Run" or a.get("sport_type") == "Run"]
-    rides = [a for a in in_window if a.get("type") in ("Ride", "VirtualRide") or a.get("sport_type") in ("Ride", "VirtualRide")]
-    swims = [a for a in in_window if a.get("type") == "Swim" or a.get("sport_type") == "Swim"]
+    runs = [a for a in in_window if is_run(a)]
+    sessions = summarize_sessions(in_window)
 
     total_distance = sum(a.get("distance") or 0 for a in in_window)
     total_moving = sum(a.get("moving_time") or 0 for a in in_window)
@@ -212,7 +213,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
         bucket["distance_m"] += dist
         bucket["moving_s"] += moving
         bucket["count"] += 1
-        if activity.get("type") == "Run" or activity.get("sport_type") == "Run":
+        if is_run(activity):
             bucket["run_distance_m"] += dist
             bucket["run_moving_s"] += moving
 
@@ -247,7 +248,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "distance_mi": round(_meters_to_miles(dist), 2),
             "moving_time": int(moving),
             "moving_time_label": _format_duration(moving),
-            "pace": _format_pace(dist, moving) if (activity.get("type") == "Run") else None,
+            "pace": _format_pace(dist, moving) if is_run(activity) else None,
             "elevation_ft": round((activity.get("total_elevation_gain") or 0) * 3.28084, 0),
             "average_heartrate": activity.get("average_heartrate"),
             "strava_url": f"https://www.strava.com/activities/{activity.get('id')}",
@@ -282,11 +283,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "id": climbiest.get("id"),
         })
 
-    sport_mix = [
-        {"type": "Run", "count": len(runs), "distance_mi": round(_meters_to_miles(sum(a.get("distance") or 0 for a in runs)), 2)},
-        {"type": "Ride", "count": len(rides), "distance_mi": round(_meters_to_miles(sum(a.get("distance") or 0 for a in rides)), 2)},
-        {"type": "Swim", "count": len(swims), "distance_mi": round(_meters_to_miles(sum(a.get("distance") or 0 for a in swims)), 2)},
-    ]
+    sport_mix = sport_mix_rows(in_window, _meters_to_miles)
 
     return {
         "window_days": window_days,
@@ -294,6 +291,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
         "summary": {
             "activity_count": len(in_window),
             "run_count": len(runs),
+            "sessions": sessions,
             "distance_mi": round(_meters_to_miles(total_distance), 2),
             "moving_time_label": _format_duration(total_moving),
             "moving_time_s": int(total_moving),

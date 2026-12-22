@@ -28,6 +28,12 @@ const sample = {
     avg_run_pace: '7:42',
     elevation_ft: 1200,
     active_days_last_7: 4,
+    sessions: [
+      { key: 'run', count: 10, label: '10 runs' },
+      { key: 'ride', count: 2, label: '2 rides' },
+      { key: 'lift', count: 1, label: '1 lift' },
+      { key: 'volleyball', count: 3, label: '3 Volleyball sessions' },
+    ],
   },
   weekly: [
     { week_start: '2026-11-03', distance_mi: 10.2, run_distance_mi: 10.2, activities: 3, avg_run_pace: '7:50' },
@@ -86,6 +92,7 @@ test('renders dashboard metrics from API payload', async () => {
   await waitFor(() => {
     expect(screen.getByText(/Alex's last 28 days/i)).toBeInTheDocument();
   });
+  expect(screen.getByText(/10 runs · 2 rides · 1 lift · 3 Volleyball sessions/)).toBeInTheDocument();
   expect(screen.getByText('42.6')).toBeInTheDocument();
   expect(screen.getByText('7:42')).toBeInTheDocument();
   expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();

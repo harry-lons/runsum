@@ -56,6 +56,8 @@ class DashboardMockTests(unittest.TestCase):
         self.assertTrue(payload["weekly"])
         self.assertTrue(payload["recent"])
         self.assertTrue(payload["mock"])
+        self.assertTrue(payload["summary"]["sessions"])
+        self.assertTrue(any(row["key"] == "run" for row in payload["summary"]["sessions"]))
 
     def test_activities_mock_pagination(self):
         self.client.post("/api/auth/login", json={"code": "demo"})

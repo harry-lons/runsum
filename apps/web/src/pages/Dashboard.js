@@ -95,7 +95,9 @@ function Dashboard() {
                 {name ? `${name}'s last ${data.window_days} days` : `Last ${data.window_days} days`}
               </h1>
               <p className="dashboard__lede">
-                {summary.run_count} runs
+                {(summary.sessions || [])
+                  .map((session) => session.label)
+                  .join(' · ') || `${summary.run_count} runs`}
                 {data.mock ? ' · demo data' : ''}
               </p>
             </header>
@@ -181,7 +183,8 @@ function Dashboard() {
                       <li key={s.type} className="dash-mix__row">
                         <span>{s.type}</span>
                         <span>
-                          {s.count} · {s.distance_mi} mi
+                          {s.count}
+                          {s.distance_mi > 0 ? ` · ${s.distance_mi} mi` : ''}
                         </span>
                       </li>
                     ))}

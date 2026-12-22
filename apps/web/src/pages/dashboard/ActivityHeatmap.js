@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function parseDay(iso) {
@@ -16,10 +18,6 @@ function formatDayLabel(iso) {
   });
 }
 
-function sessionLabel(count) {
-  return count === 1 ? '1 session' : `${count} sessions`;
-}
-
 function monthStartInWeek(week) {
   return week.find((cell) => cell && parseDay(cell.date).getDate() === 1) || null;
 }
@@ -34,11 +32,16 @@ function cellSizeForWeeks(weekCount) {
   return 12;
 }
 
+function dayDetail(cell) {
+  return `${formatDayLabel(cell.date)} · ${cell.moving_time_label || '0m 00s'}`;
+}
+
 /**
  * GitHub-style day grid. `days` is the full window, oldest first —
  * length comes from the dashboard period, not a hardcoded 28.
  */
 export default function ActivityHeatmap({ days, windowDays }) {
+  const [tip, setTip] = useState(null);
   const cells = days || [];
   if (!cells.length) {
     return <p className="dash-empty">No days in this window.</p>;
@@ -55,6 +58,17 @@ export default function ActivityHeatmap({ days, windowDays }) {
 
   const cell = cellSizeForWeeks(weeks.length);
   const gap = cell >= 28 ? 6 : cell >= 18 ? 4 : 3;
+
+  function showTip(cellDay, event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setTip({
+      date: cellDay.date,
+      label: formatDayLabel(cellDay.date),
+      time: cellDay.moving_time_label || '0m 00s',
+      x: rect.left + rect.width / 2,
+      y: rect.top,
+    });
+  }
 
   return (
     <div
@@ -92,21 +106,22 @@ export default function ActivityHeatmap({ days, windowDays }) {
           </div>
           <div
             className="heatmap__grid"
-            role="img"
+            role="group"
             aria-label={`Activity heatmap for the last ${windowDays} days`}
           >
             {weeks.map((week, weekIdx) => (
               <div className="heatmap__week" key={weekIdx}>
                 {week.map((cellDay, dayIdx) =>
                   cellDay ? (
-                    <span
+                    <button
                       key={cellDay.date}
+                      type="button"
                       className={`heatmap__cell heatmap__cell--${cellDay.level}`}
-                      title={
-                        cellDay.count
-                          ? `${formatDayLabel(cellDay.date)} · ${sessionLabel(cellDay.count)} · ${cellDay.moving_time_label}`
-                          : `${formatDayLabel(cellDay.date)} · rest`
-                      }
+                      aria-label={dayDetail(cellDay)}
+                      onMouseEnter={(event) => showTip(cellDay, event)}
+                      onMouseLeave={() => setTip(null)}
+                      onFocus={(event) => showTip(cellDay, event)}
+                      onBlur={() => setTip(null)}
                     />
                   ) : (
                     <span key={`pad-${weekIdx}-${dayIdx}`} className="heatmap__cell heatmap__cell--pad" />
@@ -117,13 +132,16 @@ export default function ActivityHeatmap({ days, windowDays }) {
           </div>
         </div>
       </div>
-      <div className="heatmap__legend" aria-hidden="true">
-        <span>Less</span>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <span key={level} className={`heatmap__cell heatmap__cell--${level}`} />
-        ))}
-        <span>More</span>
-      </div>
+      {tip ? (
+        <div
+          className="heatmap__tooltip"
+          role="tooltip"
+          style={{ left: tip.x, top: tip.y }}
+        >
+          <span className="heatmap__tooltip-date">{tip.label}</span>
+          <span className="heatmap__tooltip-time">{tip.time}</span>
+        </div>
+      ) : null}
     </div>
   );
 }

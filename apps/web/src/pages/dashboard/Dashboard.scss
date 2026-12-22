@@ -431,6 +431,15 @@ html[data-theme='dark'] .app-nav {
   border-radius: 3px;
   background: var(--rs-rule);
   display: block;
+  appearance: none;
+  border: none;
+  padding: 0;
+  cursor: default;
+}
+
+button.heatmap__cell:focus-visible {
+  outline: 2px solid var(--rs-accent);
+  outline-offset: 1px;
 }
 
 .heatmap__cell--pad {
@@ -442,12 +451,28 @@ html[data-theme='dark'] .app-nav {
 .heatmap__cell--3 { background: color-mix(in srgb, var(--rs-accent) 72%, var(--rs-rule)); }
 .heatmap__cell--4 { background: var(--rs-accent); }
 
-.heatmap__legend {
+.heatmap__tooltip {
+  position: fixed;
+  z-index: 30;
+  transform: translate(-50%, calc(-100% - 8px));
+  background: var(--rs-ink);
+  color: var(--rs-bg);
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+  white-space: nowrap;
   display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--rs-ink-3);
+  flex-direction: column;
+  gap: 1px;
+}
+
+.heatmap__tooltip-date {
+  font-weight: 500;
+}
+
+.heatmap__tooltip-time {
+  font-variant-numeric: tabular-nums;
 }
 
 .dash-chart {

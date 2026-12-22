@@ -1,8 +1,7 @@
-"""Strava mock helpers: fixture activities + dashboard aggregation."""
-
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -47,7 +46,6 @@ def mock_login_tokens() -> tuple[str, str, datetime]:
 
 
 def _parse_activity_ts(value: str) -> datetime:
-    # Fixture uses Zulu ISO strings.
     if value.endswith("Z"):
         value = value[:-1] + "+00:00"
     return datetime.fromisoformat(value)
@@ -65,14 +63,12 @@ def mock_fetch_activities(after_epoch, before_epoch, page, per_page: int = 200) 
         if after <= ts <= before:
             filtered.append(activity)
 
-    # Newest first already; paginate like Strava.
     start = (page - 1) * per_page
     end = start + per_page
     return filtered[start:end]
 
 
 def mock_get_activity(activity_id: int) -> dict | None:
-    """Return one fixture activity by id, or None."""
     for activity in _load_fixture()["activities"]:
         if int(activity["id"]) == int(activity_id):
             return activity
@@ -80,8 +76,6 @@ def mock_get_activity(activity_id: int) -> dict | None:
 
 
 def _synthetic_streams(activity: dict) -> dict[str, list]:
-    """Build deterministic distance/pace/HR/elevation series for detail charts."""
-    import math
     import random
 
     distance_m = float(activity.get("distance") or 0)
@@ -101,14 +95,12 @@ def _synthetic_streams(activity: dict) -> dict[str, list]:
     for i in range(points):
         t = i / (points - 1)
         distances_mi.append(round(_meters_to_miles(distance_m) * t, 3))
-        # mild undulation around average pace
         wave = math.sin(t * math.pi * 3) * 18 + math.sin(t * math.pi * 7) * 8
         pace_sec.append(round(max(240, base_pace + wave + rng.uniform(-6, 6)), 1))
         hr = avg_hr + (max_hr - avg_hr) * (0.35 + 0.5 * math.sin(t * math.pi)) + rng.uniform(-4, 4)
         heartrate.append(round(hr, 1))
-        # climb then descent-ish profile
         alt = elev * math.sin(t * math.pi) * 0.85 + rng.uniform(-2, 2)
-        altitude.append(round(max(0, alt) * 3.28084, 1))  # feet
+        altitude.append(round(max(0, alt) * 3.28084, 1))
 
     return {
         "distance_mi": distances_mi,
@@ -119,7 +111,6 @@ def _synthetic_streams(activity: dict) -> dict[str, list]:
 
 
 def serialize_activity_detail(activity: dict, *, include_streams: bool = True) -> dict[str, Any]:
-    """Normalize a Strava summary/detail activity for the activity page."""
     dist = float(activity.get("distance") or 0)
     moving = float(activity.get("moving_time") or 0)
     sport = activity.get("type") or activity.get("sport_type")
@@ -155,7 +146,6 @@ def _meters_to_miles(meters: float) -> float:
 def _format_pace(meters: float, moving_time: float) -> str | None:
     if not meters or not moving_time or meters < 1:
         return None
-    # min per mile
     sec_per_mile = moving_time / _meters_to_miles(meters)
     if sec_per_mile <= 0 or sec_per_mile > 60 * 30:
         return None
@@ -180,7 +170,6 @@ def _activity_local_date(activity: dict):
 
 
 def _athlete_today(activities: list[dict]):
-    """Calendar 'today' in the athlete's offset when Strava provided one."""
     offset = 0
     newest = None
     for activity in activities:
@@ -196,9 +185,8 @@ def _athlete_today(activities: list[dict]):
 
 
 def calendar_week_activity(activities: list[dict], today=None) -> tuple[int, int]:
-    """Active days this calendar week (Monday start) and days elapsed including today."""
     today = today or _athlete_today(activities)
-    days_elapsed = today.weekday() + 1  # Monday=1 … Sunday=7
+    days_elapsed = today.weekday() + 1
     week_start = today - timedelta(days=today.weekday())
     active = {
         _activity_local_date(activity)
@@ -209,7 +197,6 @@ def calendar_week_activity(activities: list[dict], today=None) -> tuple[int, int
 
 
 def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
-    """Unique sports that day, longest moving time first, capped at `limit`."""
     tallies: dict[str, dict[str, Any]] = {}
     for activity in activities:
         key, singular, _plural = session_group(activity_sport(activity))
@@ -228,7 +215,6 @@ def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
 
 
 def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[dict[str, Any]]:
-    """One cell per calendar day in the dashboard window, oldest first."""
     today = today or _athlete_today(activities)
     start = today - timedelta(days=max(window_days, 1) - 1)
     by_day: dict[str, dict[str, Any]] = {}
@@ -261,7 +247,7 @@ def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[
         elif peak <= 0:
             level = 1
         else:
-            level = min(4, max(1, int((moving / peak) * 4 + 0.999)))
+            level = min(4, max(1, math.ceil((moving / peak) * 4)))
         cells.append({
             "date": key,
             "count": int(row["count"]),
@@ -281,7 +267,6 @@ def _week_start(dt: datetime) -> datetime:
 
 
 def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> dict[str, Any]:
-    """Aggregate a Strava activity list into dashboard sections."""
     now = datetime.now(timezone.utc)
     window_start = now - timedelta(days=window_days)
 
@@ -300,7 +285,6 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
     run_moving = sum(a.get("moving_time") or 0 for a in runs)
     elev = sum(a.get("total_elevation_gain") or 0 for a in in_window)
 
-    # Weekly buckets covering the window
     weeks: dict[str, dict[str, float]] = {}
     cursor = _week_start(window_start)
     end_week = _week_start(now)

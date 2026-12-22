@@ -1,5 +1,3 @@
-"""API tests for mock Strava login + dashboard aggregation."""
-
 from __future__ import annotations
 
 import os
@@ -8,7 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-# Ensure apps/api is on the path when pytest/unittest is launched from repo root.
 API_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_ROOT))
 
@@ -17,7 +14,7 @@ os.environ["JWT_SECRET"] = "test-secret"
 os.environ["FRONTEND_URL"] = "http://localhost:3010"
 os.environ["SECURE"] = "false"
 
-# Point SQLite at a temp file before importing the app.
+# db_utils reads RUNSUM_DB_PATH at import time.
 _tmp = tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False)
 _tmp.close()
 os.environ["RUNSUM_DB_PATH"] = _tmp.name
@@ -82,7 +79,6 @@ class DashboardMockTests(unittest.TestCase):
 
     def test_activities_mock_pagination(self):
         self.client.post("/api/auth/login", json={"code": "demo"})
-        # Broad window covering fixture range
         after = 1700000000
         before = 2000000000
         page1 = self.client.get(f"/api/activities?after={after}&before={before}&page=1")
@@ -92,7 +88,6 @@ class DashboardMockTests(unittest.TestCase):
         self.assertGreater(data["count"], 0)
 
     def test_dashboard_requires_auth(self):
-        # Fresh client without cookies
         naked = app_module.app.test_client()
         resp = naked.get("/api/dashboard")
         self.assertEqual(resp.status_code, 401)

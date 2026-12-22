@@ -1,5 +1,3 @@
-"""Session-count labels for Strava sport types."""
-
 from __future__ import annotations
 
 import sys

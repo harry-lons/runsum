@@ -1,5 +1,3 @@
-/* Dashboard + authenticated app nav — scoped tokens (lookback navy left alone) */
-
 .dashboard-page {
   box-sizing: border-box;
   --rs-bg: #eef0ec;
@@ -54,7 +52,6 @@ html[data-theme='dark'] .dashboard-page {
   background: #020d2b;
 }
 
-/* —— Top nav (shared) —— */
 .app-nav {
   --rs-surface: #ffffff;
   --rs-ink: #121512;
@@ -226,7 +223,6 @@ html[data-theme='dark'] .app-nav {
   }
 }
 
-/* —— Dashboard body —— */
 .dashboard {
   max-width: 1120px;
   margin: 0 auto;

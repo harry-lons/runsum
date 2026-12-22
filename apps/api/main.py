@@ -118,7 +118,6 @@ def authenticate_me():
         code = data['code']
         logger.debug(f"Auth code received (length: {len(code)})")
 
-        # Local mock login — no Strava credentials required
         if mock.is_mock_mode() and code in ("mock", "demo"):
             logger.info("Mock Strava login")
             athlete_info = mock.mock_athlete()
@@ -336,7 +335,6 @@ def get_activities():
 
 
 def _ensure_fresh_token(athlete, user_id):
-    """Refresh Strava token if expired. Returns updated athlete dict."""
     now = datetime.now()
     expires_at = athlete['expires_at']
     if expires_at > now:
@@ -358,7 +356,6 @@ def _ensure_fresh_token(athlete, user_id):
 @app.route('/api/activities/<int:activity_id>', methods=['GET'])
 @jwt_required()
 def get_activity(activity_id):
-    """Single activity detail for the in-app activity page."""
     try:
         user = get_jwt_identity()
         athlete = db.get_athlete_by_id(user["id"])
@@ -381,7 +378,6 @@ def get_activity(activity_id):
 @app.route('/api/dashboard', methods=['GET'])
 @jwt_required()
 def get_dashboard():
-    """Training dashboard for a recent window (default 28 days). No date picker required."""
     try:
         window_days = int(request.args.get('days', 28))
         window_days = max(7, min(window_days, 90))
@@ -397,7 +393,6 @@ def get_dashboard():
         after = int((now - timedelta(days=window_days + 2)).timestamp())
         before = int((now + timedelta(days=1)).timestamp())
 
-        # Pull up to a few pages; dashboard windows are small.
         all_activities = []
         for page in range(1, 4):
             batch = h.fetch_activities(athlete, after, before, page=page)

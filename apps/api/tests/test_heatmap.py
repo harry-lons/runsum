@@ -1,5 +1,3 @@
-"""Dashboard calendar cells: sports per day, top 3 by moving time."""
-
 from __future__ import annotations
 
 import sys

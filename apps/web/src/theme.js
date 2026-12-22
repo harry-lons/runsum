@@ -33,7 +33,7 @@ export function setTheme(theme) {
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch (err) {
-    // ignore
+    // ignore private-mode storage failures
   }
   window.dispatchEvent(new CustomEvent('runsum-theme', { detail: next }));
   return next;

@@ -4,6 +4,7 @@ import SportIcon from './SportIcon';
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function parseDay(iso) {
+  // Noon keeps YYYY-MM-DD on the same local calendar day.
   return new Date(`${iso}T12:00:00`);
 }
 
@@ -41,10 +42,6 @@ function dayDetail(cell) {
     : `${formatDayLabel(cell.date)} · ${time}`;
 }
 
-/**
- * Month calendar for the dashboard window. `days` is oldest first —
- * length comes from the dashboard period, not a hardcoded 28.
- */
 export default function ActivityHeatmap({ days, windowDays }) {
   const [tip, setTip] = useState(null);
   const cells = days || [];

@@ -8,7 +8,6 @@ from mock import strava_mock as mock
 
 
 def fetch_activity(athlete, activity_id):
-    """Fetch a single activity by id (mock fixture or Strava API)."""
     if mock.is_mock_mode() or (athlete and str(athlete.get("access_token", "")).startswith("mock-")):
         return mock.mock_get_activity(int(activity_id))
 

@@ -3,10 +3,6 @@ import { useContext, useEffect, useState } from 'react';
 import { AuthContext } from '../../AuthContext';
 import { resolveTheme, toggleTheme } from '../../theme';
 
-/**
- * Authenticated top bar: brand + Dashboard | Lookback + logout.
- * Lookback content below keeps its own navy styling; this bar is the shared shell.
- */
 export default function AppNav() {
   const auth = useContext(AuthContext);
   const location = useLocation();

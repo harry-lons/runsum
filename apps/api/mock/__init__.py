@@ -1,5 +1,3 @@
-"""Mock Strava data for local development without a live Strava account."""
-
 from .strava_mock import (
     is_mock_mode,
     mock_athlete,

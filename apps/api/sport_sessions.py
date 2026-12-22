@@ -1,13 +1,7 @@
-"""Map Strava sport types to the words people use for one session."""
-
 from __future__ import annotations
 
 import re
 from typing import Any
-
-# Prefer sport_type (newer, more specific). Fall back to the legacy type field.
-# Related Strava types share one session noun so TrailRun counts as a run,
-# MountainBikeRide as a ride, WeightTraining as a lift.
 
 _GROUPS: list[tuple[str, str, str, frozenset[str]]] = [
     ("run", "run", "runs", frozenset({"Run", "TrailRun", "VirtualRun"})),
@@ -46,7 +40,6 @@ _TYPE_TO_GROUP = {
     for sport in sports
 }
 
-# Stable reading order for the dashboard lede.
 _GROUP_ORDER = [key for key, *_ in _GROUPS]
 
 _ICON_LABELS = {
@@ -63,6 +56,7 @@ _ICON_LABELS = {
 
 
 def activity_sport(activity: dict[str, Any]) -> str:
+    # sport_type is the newer Strava field; type is the legacy fallback.
     return activity.get("sport_type") or activity.get("type") or "Workout"
 
 
@@ -75,7 +69,6 @@ def is_ride(activity: dict[str, Any]) -> bool:
 
 
 def session_group(sport: str) -> tuple[str, str, str]:
-    """Return (group key, singular label, plural label) for a Strava sport."""
     if sport in _TYPE_TO_GROUP:
         return _TYPE_TO_GROUP[sport]
     words = re.sub(r"([a-z])([A-Z])", r"\1 \2", sport or "Activity")
@@ -84,7 +77,6 @@ def session_group(sport: str) -> tuple[str, str, str]:
 
 
 def session_icon_label(key: str, singular: str) -> str:
-    """Short sport name for calendar icons and tooltips."""
     if key in _ICON_LABELS:
         return _ICON_LABELS[key]
     if singular.endswith(" session"):
@@ -99,7 +91,6 @@ def format_session_count(count: int, singular: str, plural: str) -> str:
 
 
 def summarize_sessions(activities: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Count sessions by group. Omits groups with zero activities."""
     tallies: dict[str, dict[str, Any]] = {}
     for activity in activities:
         key, singular, plural = session_group(activity_sport(activity))
@@ -131,7 +122,6 @@ def summarize_sessions(activities: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def sport_mix_rows(activities: list[dict[str, Any]], meters_to_miles) -> list[dict[str, Any]]:
-    """Distance + count by session group, same labels as the lede."""
     buckets: dict[str, dict[str, Any]] = {}
     for activity in activities:
         key, singular, plural = session_group(activity_sport(activity))

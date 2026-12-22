@@ -24,7 +24,7 @@ export function applyTheme(theme) {
   document.documentElement.dataset.theme = next;
   document.documentElement.style.colorScheme = next;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', next === 'dark' ? '#121512' : '#eef0ec');
+  if (meta) meta.setAttribute('content', next === 'dark' ? '#000000' : '#eef0ec');
   return next;
 }
 

@@ -68,6 +68,11 @@ class DashboardMockTests(unittest.TestCase):
         self.assertEqual(len(payload["heatmap"]), payload["window_days"])
         self.assertTrue(any(cell["count"] > 0 for cell in payload["heatmap"]))
         self.assertLess(payload["heatmap"][0]["date"], payload["heatmap"][-1]["date"])
+        active = next(cell for cell in payload["heatmap"] if cell["count"] > 0)
+        self.assertIn("sports", active)
+        self.assertGreaterEqual(len(active["sports"]), 1)
+        self.assertLessEqual(len(active["sports"]), 3)
+        self.assertTrue(all("key" in sport and "label" in sport for sport in active["sports"]))
 
         dash14 = self.client.get("/api/dashboard?days=14")
         self.assertEqual(dash14.status_code, 200, dash14.get_data(as_text=True))

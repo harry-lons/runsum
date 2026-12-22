@@ -115,6 +115,8 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByText('Dashboard')).toBeInTheDocument();
   expect(screen.getByText('Lookback')).toBeInTheDocument();
   expect(global.fetch.mock.calls[0][0]).toContain(`/api/dashboard?days=${DASHBOARD_WINDOW_DAYS}`);
+  expect(screen.getByRole('heading', { name: 'Calendar' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Activity' })).not.toBeInTheDocument();
   expect(screen.getByTestId('activity-heatmap')).toHaveTextContent(`heatmap ${DASHBOARD_WINDOW_DAYS}`);
   expect(screen.getByText(/days with a session/)).toHaveTextContent('1 of 28 days with a session');
   expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();

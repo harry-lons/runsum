@@ -128,7 +128,7 @@ function Dashboard() {
             </section>
 
             <section className="dashboard__section">
-              <h2 className="dashboard__section-title">Activity</h2>
+              <h2 className="dashboard__section-title">Calendar</h2>
               <div className="heatmap-panel">
                 <ActivityHeatmap
                   days={data.heatmap}

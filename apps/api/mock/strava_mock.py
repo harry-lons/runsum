@@ -9,7 +9,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from sport_sessions import is_run, sport_mix_rows, summarize_sessions
+from sport_sessions import (
+    activity_sport,
+    is_run,
+    session_group,
+    session_icon_label,
+    sport_mix_rows,
+    summarize_sessions,
+)
 
 MOCK_ATHLETE_ID = 900001
 _FIXTURE_PATH = Path(__file__).with_name("activities.json")
@@ -201,14 +208,38 @@ def calendar_week_activity(activities: list[dict], today=None) -> tuple[int, int
     return len(active), days_elapsed
 
 
+def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
+    """Unique sports that day, longest moving time first, capped at `limit`."""
+    tallies: dict[str, dict[str, Any]] = {}
+    for activity in activities:
+        key, singular, _plural = session_group(activity_sport(activity))
+        row = tallies.get(key)
+        if row is None:
+            tallies[key] = {
+                "key": key,
+                "label": session_icon_label(key, singular),
+                "moving_s": 0,
+            }
+            row = tallies[key]
+        row["moving_s"] += int(activity.get("moving_time") or 0)
+
+    ranked = sorted(tallies.values(), key=lambda row: (-row["moving_s"], row["key"]))
+    return ranked[:limit]
+
+
 def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[dict[str, Any]]:
     """One cell per calendar day in the dashboard window, oldest first."""
     today = today or _athlete_today(activities)
     start = today - timedelta(days=max(window_days, 1) - 1)
-    by_day: dict[str, dict[str, float]] = {}
+    by_day: dict[str, dict[str, Any]] = {}
     cursor = start
     while cursor <= today:
-        by_day[cursor.isoformat()] = {"count": 0, "moving_s": 0.0, "distance_m": 0.0}
+        by_day[cursor.isoformat()] = {
+            "count": 0,
+            "moving_s": 0.0,
+            "distance_m": 0.0,
+            "activities": [],
+        }
         cursor += timedelta(days=1)
 
     for activity in activities:
@@ -219,6 +250,7 @@ def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[
         bucket["count"] += 1
         bucket["moving_s"] += float(activity.get("moving_time") or 0)
         bucket["distance_m"] += float(activity.get("distance") or 0)
+        bucket["activities"].append(activity)
 
     peak = max((row["moving_s"] for row in by_day.values()), default=0)
     cells = []
@@ -237,6 +269,7 @@ def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[
             "moving_time_label": _format_duration(moving),
             "distance_mi": round(_meters_to_miles(row["distance_m"]), 2),
             "level": level,
+            "sports": _day_sports(row["activities"]),
         })
     return cells
 

@@ -11,32 +11,67 @@ function daysFrom(startIso, length) {
       count: i % 4 === 0 ? 1 : 0,
       moving_time_label: i % 4 === 0 ? '40m 00s' : '0m 00s',
       level: i % 4 === 0 ? 2 : 0,
+      sports: i % 4 === 0 ? [{ key: 'run', label: 'Run', moving_s: 2400 }] : [],
     };
   });
 }
 
 test('renders one cell per day in the provided window', () => {
   const days = [
-    { date: '2026-12-21', count: 1, moving_time_label: '40m 00s', level: 2 },
-    { date: '2026-12-22', count: 0, moving_time_label: '0m 00s', level: 0 },
+    {
+      date: '2026-12-21',
+      count: 1,
+      moving_time_label: '40m 00s',
+      level: 2,
+      sports: [{ key: 'run', label: 'Run', moving_s: 2400 }],
+    },
+    { date: '2026-12-22', count: 0, moving_time_label: '0m 00s', level: 0, sports: [] },
   ];
   render(<ActivityHeatmap days={days} windowDays={days.length} />);
   expect(screen.getByRole('group', { name: /last 2 days/i })).toBeInTheDocument();
   expect(document.querySelectorAll('.heatmap__grid .heatmap__cell:not(.heatmap__cell--pad)')).toHaveLength(2);
+  expect(screen.getByText('Mon')).toBeInTheDocument();
+  expect(screen.getByText('Sun')).toBeInTheDocument();
   expect(screen.queryByText('Less')).not.toBeInTheDocument();
   expect(screen.queryByText('More')).not.toBeInTheDocument();
 });
 
 test('shows the date and moving time when a day is hovered', () => {
   const days = [
-    { date: '2026-12-21', count: 1, moving_time_label: '40m 00s', level: 2 },
-    { date: '2026-12-22', count: 0, moving_time_label: '0m 00s', level: 0 },
+    {
+      date: '2026-12-21',
+      count: 1,
+      moving_time_label: '40m 00s',
+      level: 2,
+      sports: [{ key: 'run', label: 'Run', moving_s: 2400 }],
+    },
+    { date: '2026-12-22', count: 0, moving_time_label: '0m 00s', level: 0, sports: [] },
   ];
   render(<ActivityHeatmap days={days} windowDays={days.length} />);
-  fireEvent.mouseEnter(screen.getByRole('button', { name: /Mon, Dec 21 · 40m 00s/ }));
+  fireEvent.mouseEnter(screen.getByRole('button', { name: /Mon, Dec 21 · 40m 00s · Run/ }));
   const tip = screen.getByRole('tooltip');
   expect(tip).toHaveTextContent('Mon, Dec 21');
   expect(tip).toHaveTextContent('40m 00s');
+  expect(tip).toHaveTextContent('Run');
+});
+
+test('renders sport icons for the sports on that day', () => {
+  const days = [
+    {
+      date: '2026-12-21',
+      count: 3,
+      moving_time_label: '2h 10m',
+      level: 3,
+      sports: [
+        { key: 'run', label: 'Run', moving_s: 3600 },
+        { key: 'lift', label: 'Lift', moving_s: 2400 },
+        { key: 'volleyball', label: 'Volleyball', moving_s: 1800 },
+      ],
+    },
+  ];
+  render(<ActivityHeatmap days={days} windowDays={1} />);
+  const cell = screen.getByRole('button', { name: /Run, Lift, Volleyball/ });
+  expect(cell.querySelectorAll('.heatmap__sport')).toHaveLength(3);
 });
 
 test('renders every day of a longer dashboard window', () => {
@@ -44,6 +79,6 @@ test('renders every day of a longer dashboard window', () => {
   render(<ActivityHeatmap days={days} windowDays={days.length} />);
   expect(screen.getByRole('group', { name: /last 28 days/i })).toBeInTheDocument();
   expect(document.querySelectorAll('.heatmap__grid .heatmap__cell:not(.heatmap__cell--pad)')).toHaveLength(28);
-  expect(screen.getByText('Nov')).toBeInTheDocument();
-  expect(screen.getByText('Dec')).toBeInTheDocument();
+  expect(screen.getByText('Nov 25')).toBeInTheDocument();
+  expect(screen.getByText('Dec 1')).toBeInTheDocument();
 });

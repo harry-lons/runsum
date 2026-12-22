@@ -1,6 +1,7 @@
 /* Dashboard + authenticated app nav — scoped tokens (lookback navy left alone) */
 
 .dashboard-page {
+  box-sizing: border-box;
   --rs-bg: #eef0ec;
   --rs-surface: #ffffff;
   --rs-ink: #121512;
@@ -23,6 +24,12 @@
   font-family: var(--rs-font-body);
   text-align: left;
   color-scheme: light;
+}
+
+.dashboard-page *,
+.dashboard-page *::before,
+.dashboard-page *::after {
+  box-sizing: border-box;
 }
 
 html[data-theme='dark'] .dashboard-page {
@@ -337,9 +344,9 @@ html[data-theme='dark'] .app-nav {
   padding: 16px 18px 14px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 12px;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
 }
 
@@ -356,85 +363,55 @@ html[data-theme='dark'] .app-nav {
 }
 
 .heatmap {
-  --heatmap-cell: 28px;
   --heatmap-gap: 6px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.heatmap__body {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-}
-
-.heatmap__axis {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-
-.heatmap__month-spacer {
-  height: 14px;
+  gap: 8px;
+  width: 100%;
 }
 
 .heatmap__dows {
   display: grid;
-  grid-template-rows: repeat(7, var(--heatmap-cell));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--heatmap-gap);
   font-size: 12px;
-  line-height: var(--heatmap-cell);
-  color: var(--rs-ink-2);
-  width: 32px;
-}
-
-.heatmap__plot {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.heatmap__months {
-  display: flex;
-  gap: var(--heatmap-gap);
-  height: 14px;
-  font-size: 12px;
-  line-height: 14px;
-  color: var(--rs-ink-2);
-}
-
-.heatmap__month {
-  width: var(--heatmap-cell);
-  flex: 0 0 var(--heatmap-cell);
-  overflow: visible;
-  white-space: nowrap;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rs-ink-3);
+  text-align: center;
 }
 
 .heatmap__grid {
   display: flex;
+  flex-direction: column;
   gap: var(--heatmap-gap);
 }
 
 .heatmap__week {
   display: grid;
-  grid-template-rows: repeat(7, var(--heatmap-cell));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--heatmap-gap);
 }
 
 .heatmap__cell {
-  width: var(--heatmap-cell);
-  height: var(--heatmap-cell);
-  border-radius: 3px;
+  min-width: 0;
+  min-height: 92px;
+  border-radius: 6px;
   background: var(--rs-rule);
-  display: block;
+  color: var(--rs-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
   appearance: none;
   border: none;
-  padding: 0;
+  padding: 8px 8px 7px;
   cursor: default;
+  text-align: left;
+  font: inherit;
+  overflow: hidden;
 }
 
 button.heatmap__cell:focus-visible {
@@ -444,12 +421,58 @@ button.heatmap__cell:focus-visible {
 
 .heatmap__cell--pad {
   background: transparent;
+  min-height: 92px;
+}
+
+.heatmap__cell--0 {
+  background: color-mix(in srgb, var(--rs-rule) 70%, var(--rs-surface));
+  color: var(--rs-ink-3);
 }
 
 .heatmap__cell--1 { background: color-mix(in srgb, var(--rs-accent) 28%, var(--rs-rule)); }
 .heatmap__cell--2 { background: color-mix(in srgb, var(--rs-accent) 48%, var(--rs-rule)); }
 .heatmap__cell--3 { background: color-mix(in srgb, var(--rs-accent) 72%, var(--rs-rule)); }
 .heatmap__cell--4 { background: var(--rs-accent); }
+
+.heatmap__cell--3,
+.heatmap__cell--4 {
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .heatmap__cell--3,
+html[data-theme='dark'] .heatmap__cell--4 {
+  color: #041210;
+}
+
+.heatmap__date {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.heatmap__sports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-height: 18px;
+  max-width: 100%;
+}
+
+.heatmap__sport {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.heatmap__time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  opacity: 0.92;
+  max-width: 100%;
+}
 
 .heatmap__tooltip {
   position: fixed;
@@ -473,6 +496,60 @@ button.heatmap__cell:focus-visible {
 
 .heatmap__tooltip-time {
   font-variant-numeric: tabular-nums;
+}
+
+.heatmap__tooltip-sports {
+  opacity: 0.86;
+}
+
+@media (max-width: 720px) {
+  .heatmap-panel {
+    padding: 12px 10px 12px;
+  }
+
+  .heatmap {
+    --heatmap-gap: 4px;
+  }
+
+  .heatmap__dows {
+    font-size: 10px;
+  }
+
+  .heatmap__cell,
+  .heatmap__cell--pad {
+    min-height: 78px;
+    padding: 6px 5px 5px;
+    gap: 4px;
+  }
+
+  .heatmap__date {
+    font-size: 12px;
+  }
+
+  .heatmap__sport {
+    width: 13px;
+    height: 13px;
+  }
+
+  .heatmap__sports {
+    gap: 2px;
+  }
+
+  .heatmap__time {
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .heatmap__cell,
+  .heatmap__cell--pad {
+    min-height: 84px;
+    padding: 5px 4px 4px;
+  }
+
+  .heatmap__date {
+    font-size: 11px;
+  }
 }
 
 .dash-chart {

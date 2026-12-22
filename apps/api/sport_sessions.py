@@ -49,6 +49,18 @@ _TYPE_TO_GROUP = {
 # Stable reading order for the dashboard lede.
 _GROUP_ORDER = [key for key, *_ in _GROUPS]
 
+_ICON_LABELS = {
+    "run": "Run",
+    "ride": "Ride",
+    "lift": "Lift",
+    "swim": "Swim",
+    "walk": "Walk",
+    "hike": "Hike",
+    "volleyball": "Volleyball",
+    "workout": "Workout",
+    "yoga": "Yoga",
+}
+
 
 def activity_sport(activity: dict[str, Any]) -> str:
     return activity.get("sport_type") or activity.get("type") or "Workout"
@@ -69,6 +81,16 @@ def session_group(sport: str) -> tuple[str, str, str]:
     words = re.sub(r"([a-z])([A-Z])", r"\1 \2", sport or "Activity")
     label = words[:1].upper() + words[1:]
     return (f"other:{sport or 'Activity'}", f"{label} session", f"{label} sessions")
+
+
+def session_icon_label(key: str, singular: str) -> str:
+    """Short sport name for calendar icons and tooltips."""
+    if key in _ICON_LABELS:
+        return _ICON_LABELS[key]
+    if singular.endswith(" session"):
+        name = singular[: -len(" session")]
+        return name[:1].upper() + name[1:]
+    return singular[:1].upper() + singular[1:]
 
 
 def format_session_count(count: int, singular: str, plural: str) -> str:

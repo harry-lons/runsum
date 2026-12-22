@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import SportIcon from './SportIcon';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -18,26 +19,30 @@ function formatDayLabel(iso) {
   });
 }
 
-function monthStartInWeek(week) {
-  return week.find((cell) => cell && parseDay(cell.date).getDate() === 1) || null;
+function dayNumber(iso) {
+  return parseDay(iso).getDate();
 }
 
-function monthLabel(iso) {
+function monthShort(iso) {
   return parseDay(iso).toLocaleDateString(undefined, { month: 'short' });
 }
 
-function cellSizeForWeeks(weekCount) {
-  if (weekCount <= 8) return 28;
-  if (weekCount <= 14) return 18;
-  return 12;
+function sportList(cell) {
+  return (cell.sports || []).slice(0, 3);
 }
 
 function dayDetail(cell) {
-  return `${formatDayLabel(cell.date)} · ${cell.moving_time_label || '0m 00s'}`;
+  const sports = sportList(cell)
+    .map((sport) => sport.label)
+    .join(', ');
+  const time = cell.moving_time_label || '0m 00s';
+  return sports
+    ? `${formatDayLabel(cell.date)} · ${time} · ${sports}`
+    : `${formatDayLabel(cell.date)} · ${time}`;
 }
 
 /**
- * GitHub-style day grid. `days` is the full window, oldest first —
+ * Month calendar for the dashboard window. `days` is oldest first —
  * length comes from the dashboard period, not a hardcoded 28.
  */
 export default function ActivityHeatmap({ days, windowDays }) {
@@ -56,81 +61,73 @@ export default function ActivityHeatmap({ days, windowDays }) {
     weeks.push(padded.slice(i, i + 7));
   }
 
-  const cell = cellSizeForWeeks(weeks.length);
-  const gap = cell >= 28 ? 6 : cell >= 18 ? 4 : 3;
-
   function showTip(cellDay, event) {
     const rect = event.currentTarget.getBoundingClientRect();
     setTip({
       date: cellDay.date,
       label: formatDayLabel(cellDay.date),
       time: cellDay.moving_time_label || '0m 00s',
+      sports: sportList(cellDay).map((sport) => sport.label),
       x: rect.left + rect.width / 2,
       y: rect.top,
     });
   }
 
   return (
-    <div
-      className="heatmap"
-      style={{
-        '--heatmap-cell': `${cell}px`,
-        '--heatmap-gap': `${gap}px`,
-      }}
-    >
-      <div className="heatmap__body">
-        <div className="heatmap__axis">
-          <div className="heatmap__month-spacer" aria-hidden="true" />
-          <div className="heatmap__dows" aria-hidden="true">
-            {WEEKDAYS.map((label, idx) => (
-              <span key={label}>{idx % 2 === 0 ? label : ''}</span>
-            ))}
+    <div className="heatmap heatmap--calendar">
+      <div className="heatmap__dows" aria-hidden="true">
+        {WEEKDAYS.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+      </div>
+      <div
+        className="heatmap__grid"
+        role="group"
+        aria-label={`Calendar for the last ${windowDays} days`}
+      >
+        {weeks.map((week, weekIdx) => (
+          <div className="heatmap__week" key={weekIdx}>
+            {week.map((cellDay, dayIdx) =>
+              cellDay ? (
+                <button
+                  key={cellDay.date}
+                  type="button"
+                  className={`heatmap__cell heatmap__cell--${cellDay.level}`}
+                  aria-label={dayDetail(cellDay)}
+                  onMouseEnter={(event) => showTip(cellDay, event)}
+                  onMouseLeave={() => setTip(null)}
+                  onFocus={(event) => showTip(cellDay, event)}
+                  onBlur={() => setTip(null)}
+                >
+                  <span className="heatmap__date">
+                    {dayNumber(cellDay.date) === 1 || cellDay.date === cells[0].date
+                      ? `${monthShort(cellDay.date)} ${dayNumber(cellDay.date)}`
+                      : dayNumber(cellDay.date)}
+                  </span>
+                  {sportList(cellDay).length > 0 ? (
+                    <span className="heatmap__sports">
+                      {sportList(cellDay).map((sport) => (
+                        <SportIcon
+                          key={sport.key}
+                          sportKey={sport.key}
+                          label={sport.label}
+                        />
+                      ))}
+                    </span>
+                  ) : null}
+                  {cellDay.count > 0 ? (
+                    <span className="heatmap__time">{cellDay.moving_time_label}</span>
+                  ) : null}
+                </button>
+              ) : (
+                <span
+                  key={`pad-${weekIdx}-${dayIdx}`}
+                  className="heatmap__cell heatmap__cell--pad"
+                />
+              )
+            )}
           </div>
-        </div>
-        <div className="heatmap__plot">
-          <div className="heatmap__months" aria-hidden="true">
-            {weeks.map((week, weekIdx) => {
-              const start = monthStartInWeek(week);
-              const first = week.find(Boolean);
-              const label = start
-                ? monthLabel(start.date)
-                : weekIdx === 0 && first
-                  ? monthLabel(first.date)
-                  : '';
-              return (
-                <span key={weekIdx} className="heatmap__month">
-                  {label}
-                </span>
-              );
-            })}
-          </div>
-          <div
-            className="heatmap__grid"
-            role="group"
-            aria-label={`Activity heatmap for the last ${windowDays} days`}
-          >
-            {weeks.map((week, weekIdx) => (
-              <div className="heatmap__week" key={weekIdx}>
-                {week.map((cellDay, dayIdx) =>
-                  cellDay ? (
-                    <button
-                      key={cellDay.date}
-                      type="button"
-                      className={`heatmap__cell heatmap__cell--${cellDay.level}`}
-                      aria-label={dayDetail(cellDay)}
-                      onMouseEnter={(event) => showTip(cellDay, event)}
-                      onMouseLeave={() => setTip(null)}
-                      onFocus={(event) => showTip(cellDay, event)}
-                      onBlur={() => setTip(null)}
-                    />
-                  ) : (
-                    <span key={`pad-${weekIdx}-${dayIdx}`} className="heatmap__cell heatmap__cell--pad" />
-                  )
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+        ))}
       </div>
       {tip ? (
         <div
@@ -140,6 +137,9 @@ export default function ActivityHeatmap({ days, windowDays }) {
         >
           <span className="heatmap__tooltip-date">{tip.label}</span>
           <span className="heatmap__tooltip-time">{tip.time}</span>
+          {tip.sports.length > 0 ? (
+            <span className="heatmap__tooltip-sports">{tip.sports.join(' · ')}</span>
+          ) : null}
         </div>
       ) : null}
     </div>

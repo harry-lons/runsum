@@ -58,6 +58,13 @@ class DashboardMockTests(unittest.TestCase):
         self.assertTrue(payload["mock"])
         self.assertTrue(payload["summary"]["sessions"])
         self.assertTrue(any(row["key"] == "run" for row in payload["summary"]["sessions"]))
+        self.assertIn("active_days_this_week", payload["summary"])
+        self.assertGreaterEqual(payload["summary"]["days_this_week"], 1)
+        self.assertLessEqual(payload["summary"]["days_this_week"], 7)
+        self.assertLessEqual(
+            payload["summary"]["active_days_this_week"],
+            payload["summary"]["days_this_week"],
+        )
 
     def test_activities_mock_pagination(self):
         self.client.post("/api/auth/login", json={"code": "demo"})

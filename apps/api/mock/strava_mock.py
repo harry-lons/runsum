@@ -167,6 +167,40 @@ def _format_duration(seconds: float) -> str:
     return f"{minutes}m {secs:02d}s"
 
 
+def _activity_local_date(activity: dict):
+    raw = activity.get("start_date_local") or activity.get("start_date")
+    return _parse_activity_ts(raw).date()
+
+
+def _athlete_today(activities: list[dict]):
+    """Calendar 'today' in the athlete's offset when Strava provided one."""
+    offset = 0
+    newest = None
+    for activity in activities:
+        raw = activity.get("start_date")
+        if not raw:
+            continue
+        ts = _parse_activity_ts(raw)
+        if newest is None or ts > newest:
+            newest = ts
+            if activity.get("utc_offset") is not None:
+                offset = int(activity["utc_offset"])
+    return (datetime.now(timezone.utc) + timedelta(seconds=offset)).date()
+
+
+def calendar_week_activity(activities: list[dict], today=None) -> tuple[int, int]:
+    """Active days this calendar week (Monday start) and days elapsed including today."""
+    today = today or _athlete_today(activities)
+    days_elapsed = today.weekday() + 1  # Monday=1 … Sunday=7
+    week_start = today - timedelta(days=today.weekday())
+    active = {
+        _activity_local_date(activity)
+        for activity in activities
+        if week_start <= _activity_local_date(activity) <= today
+    }
+    return len(active), days_elapsed
+
+
 def _week_start(dt: datetime) -> datetime:
     local = dt.astimezone(timezone.utc)
     monday = local - timedelta(days=local.weekday())
@@ -228,13 +262,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "avg_run_pace": _format_pace(bucket["run_distance_m"], bucket["run_moving_s"]),
         })
 
-    # Consistency: activity days in last 7 days
-    last_7 = now - timedelta(days=7)
-    active_days = {
-        _parse_activity_ts(a["start_date"]).date().isoformat()
-        for a in in_window
-        if _parse_activity_ts(a["start_date"]) >= last_7
-    }
+    active_days_this_week, days_this_week = calendar_week_activity(in_window)
 
     recent = []
     for activity in sorted(in_window, key=lambda a: a["start_date"], reverse=True)[:15]:
@@ -297,7 +325,8 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "moving_time_s": int(total_moving),
             "avg_run_pace": _format_pace(run_distance, run_moving),
             "elevation_ft": round(elev * 3.28084, 0),
-            "active_days_last_7": len(active_days),
+            "active_days_this_week": active_days_this_week,
+            "days_this_week": days_this_week,
         },
         "weekly": weekly,
         "recent": recent,

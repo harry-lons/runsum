@@ -116,8 +116,12 @@ function Dashboard() {
                 <div className="dashboard__kpi-label">Moving time</div>
               </div>
               <div className="dashboard__kpi">
-                <div className="dashboard__kpi-value">{summary.active_days_last_7}/7</div>
-                <div className="dashboard__kpi-label">Days active (this week)</div>
+                <div className="dashboard__kpi-value">
+                  {summary.days_this_week
+                    ? `${summary.active_days_this_week}/${summary.days_this_week}`
+                    : '—'}
+                </div>
+                <div className="dashboard__kpi-label">Days active this week</div>
               </div>
             </section>
 

@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../AuthContext';
 import Dashboard from './Dashboard';
+import { DASHBOARD_WINDOW_DAYS } from './dashboard/period';
 
 beforeAll(() => {
   global.ResizeObserver = class {
@@ -18,10 +19,17 @@ beforeAll(() => {
 
 jest.mock('./dashboard/WeeklyChart', () => () => <div data-testid="weekly-chart" />);
 jest.mock('./dashboard/PaceChart', () => () => <div data-testid="pace-chart" />);
+jest.mock('./dashboard/ActivityHeatmap', () => ({ windowDays }) => (
+  <div data-testid="activity-heatmap">heatmap {windowDays}</div>
+));
 
 const sample = {
   success: true,
   window_days: 28,
+  heatmap: [
+    { date: '2026-11-21', count: 0, moving_s: 0, moving_time_label: '0m 00s', distance_mi: 0, level: 0 },
+    { date: '2026-11-22', count: 1, moving_s: 3200, moving_time_label: '53m 20s', distance_mi: 7.1, level: 3 },
+  ],
   as_of: '2026-11-23T20:00:00+00:00',
   mock: true,
   summary: {
@@ -106,6 +114,9 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument();
   expect(screen.getByText('Dashboard')).toBeInTheDocument();
   expect(screen.getByText('Lookback')).toBeInTheDocument();
+  expect(global.fetch.mock.calls[0][0]).toContain(`/api/dashboard?days=${DASHBOARD_WINDOW_DAYS}`);
+  expect(screen.getByTestId('activity-heatmap')).toHaveTextContent(`heatmap ${DASHBOARD_WINDOW_DAYS}`);
+  expect(screen.getByText(/days with a session/)).toHaveTextContent('1 of 28 days with a session');
   expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();
 });
 

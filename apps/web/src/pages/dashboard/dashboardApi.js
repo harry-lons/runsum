@@ -6,7 +6,7 @@ function getCookie(name) {
 
 const API_BASE_URL = process.env.REACT_APP_BACKEND_URL || '';
 
-export async function fetchDashboard(days = 28) {
+export async function fetchDashboard(days) {
   const csrfToken = getCookie('csrf_access_token');
   const response = await fetch(`${API_BASE_URL}/api/dashboard?days=${days}`, {
     method: 'GET',

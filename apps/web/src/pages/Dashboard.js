@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { AuthContext } from '../AuthContext';
 import AppNav from './std/AppNav';
 import { fetchDashboard } from './dashboard/dashboardApi';
+import { DASHBOARD_WINDOW_DAYS } from './dashboard/period';
 import WeeklyChart from './dashboard/WeeklyChart';
 import PaceChart from './dashboard/PaceChart';
+import ActivityHeatmap from './dashboard/ActivityHeatmap';
 
 function formatActivityDate(iso) {
   if (!iso) return '';
@@ -39,7 +41,7 @@ function Dashboard() {
       setLoading(true);
       setError(null);
       try {
-        const payload = await fetchDashboard(28);
+        const payload = await fetchDashboard(DASHBOARD_WINDOW_DAYS);
         if (!cancelled) setData(payload);
       } catch (err) {
         if (!cancelled) setError(err.message || 'Could not load dashboard');
@@ -122,6 +124,24 @@ function Dashboard() {
                     : '—'}
                 </div>
                 <div className="dashboard__kpi-label">Days active this week</div>
+              </div>
+            </section>
+
+            <section className="dashboard__section">
+              <h2 className="dashboard__section-title">Activity</h2>
+              <div className="heatmap-panel">
+                <ActivityHeatmap
+                  days={data.heatmap}
+                  windowDays={data.window_days || DASHBOARD_WINDOW_DAYS}
+                />
+                <p className="heatmap-panel__meta">
+                  <strong>
+                    {(data.heatmap || []).filter((day) => day.count > 0).length}
+                  </strong>
+                  {' of '}
+                  {data.window_days || DASHBOARD_WINDOW_DAYS}
+                  {' days with a session'}
+                </p>
               </div>
             </section>
 

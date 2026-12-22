@@ -65,6 +65,15 @@ class DashboardMockTests(unittest.TestCase):
             payload["summary"]["active_days_this_week"],
             payload["summary"]["days_this_week"],
         )
+        self.assertEqual(len(payload["heatmap"]), payload["window_days"])
+        self.assertTrue(any(cell["count"] > 0 for cell in payload["heatmap"]))
+        self.assertLess(payload["heatmap"][0]["date"], payload["heatmap"][-1]["date"])
+
+        dash14 = self.client.get("/api/dashboard?days=14")
+        self.assertEqual(dash14.status_code, 200, dash14.get_data(as_text=True))
+        payload14 = dash14.get_json()
+        self.assertEqual(payload14["window_days"], 14)
+        self.assertEqual(len(payload14["heatmap"]), 14)
 
     def test_activities_mock_pagination(self):
         self.client.post("/api/auth/login", json={"code": "demo"})

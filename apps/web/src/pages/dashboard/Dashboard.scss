@@ -553,6 +553,13 @@ html[data-theme='dark'] .heatmap__cell--4 {
   }
 }
 
+@media (max-width: 360px) {
+  .heatmap__time {
+    white-space: normal;
+    font-size: 9px;
+  }
+}
+
 .dash-chart {
   background: var(--rs-surface);
   border: 1px solid var(--rs-rule);

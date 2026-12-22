@@ -24,6 +24,14 @@ body {
     background: transparent;
     align-items: stretch;
   }
+
+  &.App--dashboard {
+    background: #eef0ec;
+  }
+}
+
+html[data-theme='dark'] .App.App--dashboard {
+  background: #121512;
 }
 
 .home-demo {

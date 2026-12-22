@@ -9,6 +9,11 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   };
+  window.matchMedia = window.matchMedia || (() => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
 });
 
 jest.mock('./dashboard/WeeklyChart', () => () => <div data-testid="weekly-chart" />);
@@ -64,7 +69,7 @@ const sample = {
 
 function wrap(ui) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/dashboard']}>
       <AuthContext.Provider
         value={{
           isAuthenticated: true,
@@ -99,6 +104,7 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument();
   expect(screen.getByText('Dashboard')).toBeInTheDocument();
   expect(screen.getByText('Lookback')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();
 });
 
 test('shows empty state when there are no activities', async () => {

@@ -17,11 +17,12 @@ import LookbackLayout from './pages/LookbackLayout';
 
 function AppShell() {
   const location = useLocation();
-  const hideFooter =
+  const dashboardChrome =
     location.pathname === '/dashboard' || location.pathname.startsWith('/activity/');
+  const hideFooter = dashboardChrome;
 
   return (
-    <div className="App">
+    <div className={`App${dashboardChrome ? ' App--dashboard' : ''}`}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />

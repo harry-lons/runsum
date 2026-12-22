@@ -22,6 +22,23 @@
   color: var(--rs-ink);
   font-family: var(--rs-font-body);
   text-align: left;
+  color-scheme: light;
+}
+
+html[data-theme='dark'] .dashboard-page {
+  --rs-bg: #121512;
+  --rs-surface: #1a1f1c;
+  --rs-ink: #eef0ec;
+  --rs-ink-2: #c5cbc4;
+  --rs-ink-3: #a7b0a8;
+  --rs-rule: #2c332e;
+  --rs-rule-strong: #3f4842;
+  --rs-accent: #8fbfa3;
+  --rs-accent-soft: #24352c;
+  --rs-chart-2: #9bb5a4;
+  --rs-chart-3: #6d7a72;
+  --rs-warn: #e0a07a;
+  color-scheme: dark;
 }
 
 .lookback-shell {
@@ -71,9 +88,19 @@
 
 .app-nav__brand:focus-visible,
 .app-nav__tab:focus-visible,
-.app-nav__logout:focus-visible {
+.app-nav__logout:focus-visible,
+.app-nav__theme:focus-visible {
   outline: 2px solid var(--rs-accent);
   outline-offset: 3px;
+}
+
+html[data-theme='dark'] .app-nav {
+  --rs-surface: #1a1f1c;
+  --rs-ink: #eef0ec;
+  --rs-ink-2: #c5cbc4;
+  --rs-ink-3: #a7b0a8;
+  --rs-rule: #2c332e;
+  --rs-accent: #8fbfa3;
 }
 
 .app-nav__tabs {
@@ -135,6 +162,22 @@
 }
 
 .app-nav__logout:hover {
+  color: var(--rs-accent);
+}
+
+.app-nav__theme {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--rs-ink-2);
+  cursor: pointer;
+}
+
+.app-nav__theme:hover {
   color: var(--rs-accent);
 }
 
@@ -491,7 +534,7 @@
   margin-top: 12px;
   appearance: none;
   background: var(--rs-accent);
-  color: #fff;
+  color: var(--rs-bg);
   border: none;
   padding: 10px 16px;
   font: inherit;

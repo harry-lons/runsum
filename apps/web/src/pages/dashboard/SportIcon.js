@@ -7,6 +7,7 @@ import {
   MdPool,
   MdSelfImprovement,
   MdSports,
+  MdSportsGymnastics,
   MdSportsVolleyball,
 } from 'react-icons/md';
 
@@ -18,11 +19,11 @@ const ICONS = {
   walk: MdDirectionsWalk,
   hike: MdHiking,
   volleyball: MdSportsVolleyball,
-  workout: MdFitnessCenter,
+  workout: MdSportsGymnastics,
   yoga: MdSelfImprovement,
 };
 
-export default function SportIcon({ sportKey, label }) {
+export default function SportIcon({ sportKey }) {
   const Icon = ICONS[sportKey] || MdSports;
-  return <Icon className="heatmap__sport" aria-hidden="true" title={label} />;
+  return <Icon className="heatmap__sport" aria-hidden="true" />;
 }

@@ -107,11 +107,7 @@ export default function ActivityHeatmap({ days, windowDays }) {
                   {sportList(cellDay).length > 0 ? (
                     <span className="heatmap__sports">
                       {sportList(cellDay).map((sport) => (
-                        <SportIcon
-                          key={sport.key}
-                          sportKey={sport.key}
-                          label={sport.label}
-                        />
+                        <SportIcon key={sport.key} sportKey={sport.key} />
                       ))}
                     </span>
                   ) : null}

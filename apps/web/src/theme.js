@@ -9,7 +9,6 @@ export function readStoredTheme() {
     const value = localStorage.getItem(STORAGE_KEY);
     if (value === 'light' || value === 'dark') return value;
   } catch (err) {
-    // ignore private-mode storage failures
   }
   return null;
 }
@@ -33,7 +32,6 @@ export function setTheme(theme) {
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch (err) {
-    // ignore private-mode storage failures
   }
   window.dispatchEvent(new CustomEvent('runsum-theme', { detail: next }));
   return next;

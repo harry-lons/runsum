@@ -19,7 +19,7 @@ npm run dev
 
 `dev` enables **mock Strava** by default (`STRAVA_MOCK=1`) so you can click **Preview dashboard (demo data)** on the home page without a Strava app. Set `STRAVA_MOCK=0` and fill real `CLIENT_ID` / `CLIENT_SECRET` / `JWT_SECRET` to use live Strava.
 
-For live OAuth, register the callback URL as `http://localhost:3010/dashboard` (and production `https://runsum.harrylons.com/dashboard`).
+For live OAuth, register the callback URL as `http://localhost:3010/landing` (and production `https://runsum.harrylons.com/landing`). After login, RunSum sends the athlete to the dashboard.
 
 ### Tests
 

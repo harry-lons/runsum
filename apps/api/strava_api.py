@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from datetime import datetime
 from typing import Any
@@ -7,7 +8,13 @@ from typing import Any
 import requests
 from stravalib import Client
 
-from dashboard import chart_streams_from_strava
+logger = logging.getLogger(__name__)
+
+
+class StravaAPIError(Exception):
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def mock_mode_enabled() -> bool:
@@ -51,54 +58,57 @@ class LiveStravaClient:
             datetime.fromtimestamp(token_response["expires_at"]),
         )
 
+    def _get(self, url: str, access_token: str) -> Any:
+        try:
+            response = requests.get(
+                url,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {access_token}",
+                },
+                timeout=20,
+            )
+        except requests.RequestException as exc:
+            logger.exception("Strava request failed")
+            raise StravaAPIError("Strava request failed") from exc
+
+        if not response.ok:
+            logger.warning("Strava HTTP %s", response.status_code)
+            raise StravaAPIError("Strava request failed", status_code=response.status_code)
+        return response.json()
+
     def fetch_activities(self, athlete: dict, after_epoch, before_epoch, page) -> list[dict]:
         url = (
             "https://www.strava.com/api/v3/athlete/activities"
             f"?after={after_epoch}&before={before_epoch}&page={page}&per_page=200"
         )
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {athlete['access_token']}",
-        }
-        try:
-            response = requests.get(url, headers=headers, timeout=20)
-            if not response.ok:
-                return []
-            return response.json()
-        except Exception:
-            return []
+        payload = self._get(url, athlete["access_token"])
+        if not isinstance(payload, list):
+            raise StravaAPIError("Strava activities response was not a list")
+        return payload
 
-    def fetch_activity(self, athlete: dict, activity_id: int) -> dict | None:
+    def fetch_activity(self, athlete: dict, activity_id: int) -> dict:
         url = f"https://www.strava.com/api/v3/activities/{int(activity_id)}"
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {athlete['access_token']}",
-        }
-        try:
-            response = requests.get(url, headers=headers, timeout=20)
-            if not response.ok:
-                return None
-            return response.json()
-        except Exception:
-            return None
+        payload = self._get(url, athlete["access_token"])
+        if not isinstance(payload, dict):
+            raise StravaAPIError("Strava activity response was not an object")
+        return payload
 
-    def fetch_streams(self, athlete: dict, activity: dict) -> dict[str, list] | None:
+    def fetch_streams(self, athlete: dict, activity: dict) -> dict | None:
         activity_id = int(activity["id"])
         url = (
             f"https://www.strava.com/api/v3/activities/{activity_id}/streams"
             "?keys=time,distance,heartrate,altitude&key_by_type=true"
         )
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {athlete['access_token']}",
-        }
         try:
-            response = requests.get(url, headers=headers, timeout=20)
-            if not response.ok:
+            payload = self._get(url, athlete["access_token"])
+        except StravaAPIError as exc:
+            if exc.status_code == 404:
                 return None
-            return chart_streams_from_strava(response.json())
-        except Exception:
-            return None
+            raise
+        if not isinstance(payload, dict):
+            raise StravaAPIError("Strava streams response was not an object")
+        return payload
 
 
 def create_strava_client(client_id: str | None, client_secret: str | None):

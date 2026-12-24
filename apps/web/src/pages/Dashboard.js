@@ -172,7 +172,7 @@ function Dashboard() {
                 <div className="dashboard__kpi-value">
                   {summary.run_distance_m
                     ? formatPace(summary.run_distance_m, summary.run_moving_s, units).replace(` / ${distanceUnit(units)}`, '')
-                    : summary.avg_run_pace || '—'}
+                    : '—'}
                 </div>
                 <div className="dashboard__kpi-label">Avg run pace /{distanceUnit(units)}</div>
               </div>

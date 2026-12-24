@@ -19,12 +19,15 @@ _tmp = tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False)
 _tmp.close()
 os.environ["RUNSUM_DB_PATH"] = _tmp.name
 
+from unittest.mock import patch
+
 from db import db_utils as db  # noqa: E402
 
 db.DB_PATH = _tmp.name
 db._schema_ready = False
 
 import main as app_module  # noqa: E402
+from strava_api import StravaAPIError  # noqa: E402
 
 
 class DashboardMockTests(unittest.TestCase):
@@ -49,8 +52,10 @@ class DashboardMockTests(unittest.TestCase):
         payload = dash.get_json()
         self.assertTrue(payload["success"])
         self.assertGreater(payload["summary"]["activity_count"], 0)
-        self.assertGreater(payload["summary"]["distance_mi"], 0)
         self.assertGreater(payload["summary"]["distance_m"], 0)
+        self.assertNotIn("distance_mi", payload["summary"])
+        self.assertNotIn("elevation_ft", payload["summary"])
+        self.assertNotIn("avg_run_pace", payload["summary"])
         self.assertIn("run_distance_m", payload["summary"])
         self.assertIn("elevation_m", payload["summary"])
         self.assertTrue(payload["weekly"])
@@ -62,6 +67,12 @@ class DashboardMockTests(unittest.TestCase):
         self.assertGreater(recent_run["average_speed_mps"], 0)
         self.assertGreater(recent_ride["distance_m"], 0)
         self.assertGreater(recent_ride["average_speed_mps"], 0)
+        self.assertNotIn("distance_mi", recent_run)
+        self.assertNotIn("pace", recent_run)
+        self.assertEqual(
+            payload["summary"]["activity_count"],
+            sum(cell["count"] for cell in payload["heatmap"]),
+        )
         self.assertEqual(len(payload["recent"]), payload["summary"]["activity_count"])
         self.assertTrue(payload["mock"])
         self.assertTrue(payload["summary"]["sessions"])
@@ -113,13 +124,53 @@ class DashboardMockTests(unittest.TestCase):
         self.assertEqual(body["id"], activity_id)
         self.assertTrue(body["name"])
         self.assertTrue(body["streams"])
-        self.assertGreater(len(body["streams"]["distance_mi"]), 10)
         self.assertGreater(len(body["streams"]["distance_m"]), 10)
+        self.assertGreater(len(body["streams"]["time_s"]), 10)
+        self.assertNotIn("distance_mi", body)
+        self.assertNotIn("pace", body)
+        self.assertNotIn("pace_sec_per_mi", body["streams"])
         self.assertIn("average_speed_mps", body)
         self.assertIn("distance_m", body)
 
         missing = self.client.get("/api/activities/1")
         self.assertEqual(missing.status_code, 404)
+
+    def test_invalid_days_is_a_client_error(self):
+        self.client.post("/api/auth/login", json={"code": "mock"})
+        resp = self.client.get("/api/dashboard?days=nope")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.get_json()["error"], "days must be an integer")
+
+    def test_activity_detail_rejects_another_athlete(self):
+        self.client.post("/api/auth/login", json={"code": "mock"})
+        foreign = {
+            "id": 99,
+            "name": "Someone else",
+            "athlete": {"id": 1},
+            "sport_type": "Run",
+            "distance": 5000,
+            "moving_time": 1500,
+            "start_date_local": "2026-12-20T09:00:00Z",
+        }
+        with patch.object(app_module.strava, "fetch_activity", return_value=foreign):
+            resp = self.client.get("/api/activities/99")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_dashboard_surfaces_strava_errors(self):
+        self.client.post("/api/auth/login", json={"code": "mock"})
+        with patch.object(
+            app_module.strava,
+            "fetch_activities",
+            side_effect=StravaAPIError("Strava request failed", status_code=401),
+        ):
+            resp = self.client.get("/api/dashboard?days=28")
+        self.assertEqual(resp.status_code, 502)
+        self.assertEqual(resp.get_json()["error"], "Failed to load dashboard")
+
+    def test_health_reports_mock_mode(self):
+        resp = self.client.get("/api/health")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()["mock"])
 
 
 if __name__ == "__main__":

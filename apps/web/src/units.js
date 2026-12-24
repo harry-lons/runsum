@@ -41,7 +41,6 @@ export function readStoredUnits() {
     const value = localStorage.getItem(STORAGE_KEY);
     if (value === 'imperial' || value === 'metric') return value;
   } catch (err) {
-    // ignore private-mode storage failures
   }
   return null;
 }
@@ -64,7 +63,6 @@ export function setUnits(units) {
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch (err) {
-    // ignore private-mode storage failures
   }
   window.dispatchEvent(new CustomEvent('runsum-units', { detail: next }));
   return next;
@@ -77,14 +75,12 @@ export function toggleUnits() {
 export function metersOf(row) {
   if (!row) return 0;
   if (row.distance_m != null) return Number(row.distance_m) || 0;
-  if (row.distance_mi != null) return (Number(row.distance_mi) || 0) * METERS_PER_MILE;
   return 0;
 }
 
 export function elevationMetersOf(row) {
   if (!row) return 0;
   if (row.elevation_m != null) return Number(row.elevation_m) || 0;
-  if (row.elevation_ft != null) return (Number(row.elevation_ft) || 0) / FEET_PER_METER;
   return 0;
 }
 
@@ -195,7 +191,7 @@ export function formatHighlightValue(highlight, units) {
   if (highlight.kind === 'distance') return formatDistance(highlight.distance_m, units, 1);
   if (highlight.kind === 'pace') return formatPace(highlight.distance_m, highlight.moving_time, units);
   if (highlight.kind === 'elevation') return formatElevation(highlight.elevation_m, units);
-  return highlight.value || '';
+  return '';
 }
 
 export function highlightLabel(highlight, units) {

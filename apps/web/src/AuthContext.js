@@ -87,13 +87,11 @@ export default function AuthProvider({ children }) {
                     return;
                 }
 
-                // Fresh OAuth on /landing → send to dashboard (lookback is opt-in via nav)
                 if (path === "/landing" && success && new URLSearchParams(window.location.search).has('code')) {
                     navigate("/dashboard", { replace: true });
                     return;
                 }
 
-                // Fresh OAuth already on /dashboard — strip code from URL
                 if (path === "/dashboard" && success && new URLSearchParams(window.location.search).has('code')) {
                     navigate("/dashboard", { replace: true });
                     return;

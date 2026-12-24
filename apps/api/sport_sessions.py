@@ -64,10 +64,6 @@ def is_run(activity: dict[str, Any]) -> bool:
     return session_group(activity_sport(activity))[0] == "run"
 
 
-def is_ride(activity: dict[str, Any]) -> bool:
-    return session_group(activity_sport(activity))[0] == "ride"
-
-
 def session_group(sport: str) -> tuple[str, str, str]:
     if sport in _TYPE_TO_GROUP:
         return _TYPE_TO_GROUP[sport]
@@ -121,7 +117,7 @@ def summarize_sessions(activities: list[dict[str, Any]]) -> list[dict[str, Any]]
     return sessions
 
 
-def sport_mix_rows(activities: list[dict[str, Any]], meters_to_miles) -> list[dict[str, Any]]:
+def sport_mix_rows(activities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     buckets: dict[str, dict[str, Any]] = {}
     for activity in activities:
         key, singular, plural = session_group(activity_sport(activity))
@@ -143,7 +139,6 @@ def sport_mix_rows(activities: list[dict[str, Any]], meters_to_miles) -> list[di
             "key": session["key"],
             "count": bucket["count"],
             "distance_m": round(bucket["distance_m"], 1),
-            "distance_mi": round(meters_to_miles(bucket["distance_m"]), 2),
             "label": session["label"],
         })
     return rows

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sport_sessions import (
@@ -20,10 +20,6 @@ def parse_activity_ts(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
-def meters_to_miles(meters: float) -> float:
-    return meters / 1609.344
-
-
 def average_speed_mps(activity: dict, distance_m: float, moving_time: float) -> float:
     speed = activity.get("average_speed")
     if speed:
@@ -31,17 +27,6 @@ def average_speed_mps(activity: dict, distance_m: float, moving_time: float) -> 
     if distance_m > 0 and moving_time > 0:
         return distance_m / moving_time
     return 0.0
-
-
-def format_pace(meters: float, moving_time: float) -> str | None:
-    if not meters or not moving_time or meters < 1:
-        return None
-    sec_per_mile = moving_time / meters_to_miles(meters)
-    if sec_per_mile <= 0 or sec_per_mile > 60 * 30:
-        return None
-    minutes = int(sec_per_mile // 60)
-    seconds = int(sec_per_mile % 60)
-    return f"{minutes}:{seconds:02d}"
 
 
 def format_duration(seconds: float) -> str:
@@ -62,19 +47,27 @@ def activity_local_date(activity: dict):
     return parse_activity_ts(raw).date()
 
 
-def athlete_today(activities: list[dict]):
-    offset = 0
-    newest = None
+def athlete_utc_offset(activities: list[dict]) -> int:
+    counts: dict[int, int] = {}
     for activity in activities:
-        raw = activity.get("start_date")
-        if not raw:
+        if activity.get("utc_offset") is None:
             continue
-        ts = parse_activity_ts(raw)
-        if newest is None or ts > newest:
-            newest = ts
-            if activity.get("utc_offset") is not None:
-                offset = int(activity["utc_offset"])
+        offset = int(activity["utc_offset"])
+        counts[offset] = counts.get(offset, 0) + 1
+    if not counts:
+        return 0
+    return max(counts, key=lambda offset: (counts[offset], offset))
+
+
+def athlete_today(activities: list[dict], today: date | None = None) -> date:
+    if today is not None:
+        return today
+    offset = athlete_utc_offset(activities)
     return (datetime.now(timezone.utc) + timedelta(seconds=offset)).date()
+
+
+def local_week_start(day: date) -> date:
+    return day - timedelta(days=day.weekday())
 
 
 def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
@@ -96,7 +89,7 @@ def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
 
 
 def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[dict[str, Any]]:
-    today = today or athlete_today(activities)
+    today = athlete_today(activities, today)
     start = today - timedelta(days=max(window_days, 1) - 1)
     by_day: dict[str, dict[str, Any]] = {}
     cursor = start
@@ -135,17 +128,10 @@ def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[
             "moving_s": int(moving),
             "moving_time_label": format_duration(moving),
             "distance_m": round(row["distance_m"], 1),
-            "distance_mi": round(meters_to_miles(row["distance_m"]), 2),
             "level": level,
             "sports": _day_sports(row["activities"]),
         })
     return cells
-
-
-def _week_start(dt: datetime) -> datetime:
-    local = dt.astimezone(timezone.utc)
-    monday = local - timedelta(days=local.weekday())
-    return monday.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def serialize_activity_detail(activity: dict) -> dict[str, Any]:
@@ -160,17 +146,13 @@ def serialize_activity_detail(activity: dict) -> dict[str, Any]:
         "type": sport,
         "start_date_local": activity.get("start_date_local") or activity.get("start_date"),
         "distance_m": round(dist, 1),
-        "distance_mi": round(meters_to_miles(dist), 2),
         "moving_time": int(moving),
         "moving_time_label": format_duration(moving),
         "elapsed_time": int(activity.get("elapsed_time") or moving),
-        "pace": format_pace(dist, moving) if is_run(activity) else None,
         "elevation_m": round(elevation_m, 1),
-        "elevation_ft": round(elevation_m * 3.28084, 0),
         "average_heartrate": activity.get("average_heartrate"),
         "max_heartrate": activity.get("max_heartrate"),
         "average_speed_mps": round(speed_mps, 3),
-        "average_speed_mph": round(speed_mps * 2.23694, 2),
         "suffer_score": activity.get("suffer_score"),
         "strava_url": f"https://www.strava.com/activities/{activity.get('id')}",
     }
@@ -187,60 +169,42 @@ def chart_streams_from_strava(raw_streams: dict | None) -> dict[str, list] | Non
     if len(distance) < 2 or len(time_s) != len(distance):
         return None
 
-    distances_m = []
-    distances_mi = []
-    pace_sec = []
-    heartrate_series = []
-    altitude_m = []
-    altitude_ft = []
-    previous_pace = None
-
-    for i, meters in enumerate(distance):
-        distances_m.append(round(float(meters), 1))
-        distances_mi.append(round(meters_to_miles(float(meters)), 3))
-        if i == 0:
-            pace = previous_pace
-        else:
-            delta_m = float(meters) - float(distance[i - 1])
-            delta_t = float(time_s[i]) - float(time_s[i - 1])
-            if delta_m > 0 and delta_t > 0:
-                pace = delta_t / meters_to_miles(delta_m)
-            else:
-                pace = previous_pace
-        if pace is not None:
-            previous_pace = pace
-        pace_sec.append(round(pace, 1) if pace is not None else None)
-        heartrate_series.append(heartrate[i] if i < len(heartrate) else None)
-        if i < len(altitude):
-            meters_up = float(altitude[i])
-            altitude_m.append(round(meters_up, 1))
-            altitude_ft.append(round(meters_up * 3.28084, 1))
-        else:
-            altitude_m.append(None)
-            altitude_ft.append(None)
-
-    if pace_sec[0] is None and len(pace_sec) > 1:
-        pace_sec[0] = pace_sec[1]
-
     return {
-        "distance_m": distances_m,
-        "distance_mi": distances_mi,
-        "pace_sec_per_mi": pace_sec,
-        "heartrate": heartrate_series,
-        "altitude_m": altitude_m,
-        "altitude_ft": altitude_ft,
+        "time_s": [round(float(value), 1) for value in time_s],
+        "distance_m": [round(float(meters), 1) for meters in distance],
+        "heartrate": [
+            heartrate[i] if i < len(heartrate) else None
+            for i in range(len(distance))
+        ],
+        "altitude_m": [
+            round(float(altitude[i]), 1) if i < len(altitude) else None
+            for i in range(len(distance))
+        ],
     }
 
 
-def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> dict[str, Any]:
-    now = datetime.now(timezone.utc)
-    window_start = now - timedelta(days=window_days)
+def activities_in_local_window(
+    activities: list[dict],
+    window_days: int,
+    today: date | None = None,
+) -> tuple[list[dict], date]:
+    today = athlete_today(activities, today)
+    start = today - timedelta(days=max(window_days, 1) - 1)
+    in_window = [
+        activity
+        for activity in activities
+        if start <= activity_local_date(activity) <= today
+    ]
+    return in_window, today
 
-    in_window = []
-    for activity in activities:
-        ts = parse_activity_ts(activity["start_date"])
-        if ts >= window_start:
-            in_window.append(activity)
+
+def build_dashboard_payload(
+    activities: list[dict],
+    window_days: int = 28,
+    today: date | None = None,
+) -> dict[str, Any]:
+    in_window, today = activities_in_local_window(activities, window_days, today)
+    window_start = today - timedelta(days=max(window_days, 1) - 1)
 
     runs = [a for a in in_window if is_run(a)]
     sessions = summarize_sessions(in_window)
@@ -252,18 +216,28 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
     elev = sum(a.get("total_elevation_gain") or 0 for a in in_window)
 
     weeks: dict[str, dict[str, float]] = {}
-    cursor = _week_start(window_start)
-    end_week = _week_start(now)
+    cursor = local_week_start(window_start)
+    end_week = local_week_start(today)
     while cursor <= end_week:
-        key = cursor.date().isoformat()
-        weeks[key] = {"distance_m": 0.0, "moving_s": 0.0, "run_distance_m": 0.0, "run_moving_s": 0.0, "count": 0}
+        weeks[cursor.isoformat()] = {
+            "distance_m": 0.0,
+            "moving_s": 0.0,
+            "run_distance_m": 0.0,
+            "run_moving_s": 0.0,
+            "count": 0,
+        }
         cursor += timedelta(days=7)
 
     for activity in in_window:
-        ts = parse_activity_ts(activity["start_date"])
-        key = _week_start(ts).date().isoformat()
+        key = local_week_start(activity_local_date(activity)).isoformat()
         if key not in weeks:
-            weeks[key] = {"distance_m": 0.0, "moving_s": 0.0, "run_distance_m": 0.0, "run_moving_s": 0.0, "count": 0}
+            weeks[key] = {
+                "distance_m": 0.0,
+                "moving_s": 0.0,
+                "run_distance_m": 0.0,
+                "run_moving_s": 0.0,
+                "count": 0,
+            }
         bucket = weeks[key]
         dist = float(activity.get("distance") or 0)
         moving = float(activity.get("moving_time") or 0)
@@ -280,15 +254,12 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
         weekly.append({
             "week_start": key,
             "distance_m": round(bucket["distance_m"], 1),
-            "distance_mi": round(meters_to_miles(bucket["distance_m"]), 2),
             "run_distance_m": round(bucket["run_distance_m"], 1),
-            "run_distance_mi": round(meters_to_miles(bucket["run_distance_m"]), 2),
             "run_moving_s": int(bucket["run_moving_s"]),
             "activities": int(bucket["count"]),
-            "avg_run_pace": format_pace(bucket["run_distance_m"], bucket["run_moving_s"]),
         })
 
-    heatmap = build_heatmap(in_window, window_days)
+    heatmap = build_heatmap(in_window, window_days, today=today)
     active_days = sum(1 for cell in heatmap if cell["count"] > 0)
 
     recent = []
@@ -301,13 +272,10 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "type": activity_sport(activity),
             "start_date_local": activity.get("start_date_local") or activity.get("start_date"),
             "distance_m": round(dist, 1),
-            "distance_mi": round(meters_to_miles(dist), 2),
             "moving_time": int(moving),
             "moving_time_label": format_duration(moving),
             "average_speed_mps": round(average_speed_mps(activity, dist, moving), 3),
-            "pace": format_pace(dist, moving) if is_run(activity) else None,
             "elevation_m": round(float(activity.get("total_elevation_gain") or 0), 1),
-            "elevation_ft": round((activity.get("total_elevation_gain") or 0) * 3.28084, 0),
             "average_heartrate": activity.get("average_heartrate"),
             "strava_url": f"https://www.strava.com/activities/{activity.get('id')}",
         })
@@ -316,7 +284,10 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
     if runs:
         longest = max(runs, key=lambda a: a.get("distance") or 0)
         fastest = min(
-            (a for a in runs if (a.get("distance") or 0) >= 3000),
+            (
+                a for a in runs
+                if (a.get("distance") or 0) >= 3000 and (a.get("moving_time") or 0) > 0
+            ),
             key=lambda a: (a.get("moving_time") or 1) / max(a.get("distance") or 1, 1),
             default=None,
         )
@@ -326,7 +297,6 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "name": longest.get("name"),
             "kind": "distance",
             "distance_m": round(float(longest.get("distance") or 0), 1),
-            "value": f"{meters_to_miles(longest.get('distance') or 0):.1f} mi",
             "id": longest.get("id"),
         })
         if fastest:
@@ -336,7 +306,6 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
                 "kind": "pace",
                 "distance_m": round(float(fastest.get("distance") or 0), 1),
                 "moving_time": int(fastest.get("moving_time") or 0),
-                "value": format_pace(fastest.get("distance") or 0, fastest.get("moving_time") or 0) + " /mi",
                 "id": fastest.get("id"),
             })
         highlights.append({
@@ -344,31 +313,27 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "name": climbiest.get("name"),
             "kind": "elevation",
             "elevation_m": round(float(climbiest.get("total_elevation_gain") or 0), 1),
-            "value": f"{(climbiest.get('total_elevation_gain') or 0) * 3.28084:.0f} ft",
             "id": climbiest.get("id"),
         })
 
     return {
         "window_days": window_days,
         "heatmap": heatmap,
-        "as_of": now.isoformat(),
+        "as_of": datetime.now(timezone.utc).isoformat(),
         "summary": {
             "activity_count": len(in_window),
             "run_count": len(runs),
             "sessions": sessions,
             "distance_m": round(total_distance, 1),
-            "distance_mi": round(meters_to_miles(total_distance), 2),
             "moving_time_label": format_duration(total_moving),
             "moving_time_s": int(total_moving),
             "run_distance_m": round(run_distance, 1),
             "run_moving_s": int(run_moving),
-            "avg_run_pace": format_pace(run_distance, run_moving),
             "elevation_m": round(elev, 1),
-            "elevation_ft": round(elev * 3.28084, 0),
             "active_days": active_days,
         },
         "weekly": weekly,
         "recent": recent,
         "highlights": highlights,
-        "sport_mix": sport_mix_rows(in_window, meters_to_miles),
+        "sport_mix": sport_mix_rows(in_window),
     }

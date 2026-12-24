@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import sys
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 API_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_ROOT))
 
-from dashboard import build_heatmap
+from dashboard import activity_local_date, build_heatmap
 from mock.client import fetch_fixture_activities
 from sport_sessions import session_icon_label
 
@@ -80,13 +80,14 @@ class HeatmapSportTests(unittest.TestCase):
 
     def test_fixture_busy_day_shows_top_three_sports(self):
         activities = fetch_fixture_activities(0, 2_000_000_000, page=1)
+        today = max(activity_local_date(activity) for activity in activities)
         cells = {
             cell["date"]: cell
-            for cell in build_heatmap(activities, window_days=28, today=date(2026, 12, 22))
+            for cell in build_heatmap(activities, window_days=28, today=today)
         }
-        busy = cells["2026-12-12"]
+        busy = cells[(today - timedelta(days=10)).isoformat()]
         self.assertEqual([sport["key"] for sport in busy["sports"]], ["run", "ride", "lift"])
-        mixed = cells["2026-12-21"]
+        mixed = cells[(today - timedelta(days=1)).isoformat()]
         self.assertEqual({sport["key"] for sport in mixed["sports"]}, {"lift", "run"})
 
     def test_rest_day_has_no_sports(self):

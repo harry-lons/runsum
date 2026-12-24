@@ -15,13 +15,6 @@ function shortWeekLabel(isoDate) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function paceToSeconds(pace) {
-  if (!pace || typeof pace !== 'string') return null;
-  const [m, s] = pace.split(':').map(Number);
-  if (Number.isNaN(m) || Number.isNaN(s)) return null;
-  return m * 60 + s;
-}
-
 function ChartTooltip({ active, payload, label, units }) {
   if (!active || !payload?.length) return null;
   return (
@@ -41,11 +34,7 @@ export default function PaceChart({ weekly, units = 'imperial' }) {
       paceSec:
         w.run_distance_m && w.run_moving_s
           ? paceSeconds(w.run_distance_m, w.run_moving_s, units)
-          : (() => {
-              const imperial = paceToSeconds(w.avg_run_pace);
-              if (imperial == null) return null;
-              return units === 'metric' ? imperial / 1.609344 : imperial;
-            })(),
+          : null,
     }))
     .filter((w) => w.paceSec != null);
 

@@ -29,6 +29,7 @@ import {
   metersOf,
   sportOf,
   useUnits,
+  YARDS_PER_METER,
 } from '../units';
 
 function formatWhen(iso) {
@@ -46,7 +47,7 @@ function StreamTooltip({ active, payload, label, unit, units }) {
   if (!active || !payload?.length) return null;
   const value = payload[0].value;
   let display = value;
-  if (unit === 'pace') display = `${formatClock(value)} /${distanceUnit(units)}`;
+  if (unit === 'pace') display = payload[0].payload.paceLabel || `${formatClock(value)} /${distanceUnit(units)}`;
   else if (unit === 'hr') display = `${Math.round(value)} bpm`;
   else if (unit === 'elev') display = `${Math.round(value)} ${elevationUnit(units)}`;
   return (
@@ -59,16 +60,20 @@ function StreamTooltip({ active, payload, label, unit, units }) {
   );
 }
 
-function streamDistanceMeters(streams, index) {
-  if (streams?.distance_m?.[index] != null) return streams.distance_m[index];
-  if (streams?.distance_mi?.[index] != null) return streams.distance_mi[index] * 1609.344;
-  return 0;
+function swimUnitMeters(units) {
+  return units === 'metric' ? 100 : 100 / YARDS_PER_METER;
 }
 
-function streamElevationMeters(streams, index) {
-  if (streams?.altitude_m?.[index] != null) return streams.altitude_m[index];
-  if (streams?.altitude_ft?.[index] != null) return streams.altitude_ft[index] / 3.28084;
-  return null;
+function streamPaceSeconds(streams, index, sport, units) {
+  const times = streams?.time_s;
+  const distances = streams?.distance_m;
+  if (!times || !distances || distances.length < 2) return null;
+  const point = index === 0 ? 1 : index;
+  const deltaM = Number(distances[point]) - Number(distances[point - 1]);
+  const deltaT = Number(times[point]) - Number(times[point - 1]);
+  if (deltaM <= 0 || deltaT <= 0) return null;
+  if (isSwimSport(sport)) return deltaT / (deltaM / swimUnitMeters(units));
+  return deltaT / convertDistance(deltaM, units);
 }
 
 export default function ActivityDetail() {
@@ -105,21 +110,31 @@ export default function ActivityDetail() {
   }, [activityId, auth?.authReady, auth?.isAuthenticated]);
 
   const streams = data?.streams;
-  const paceFactor = units === 'metric' ? 1 / 1.609344 : 1;
+  const sport = sportOf(data);
+  const swim = isSwimSport(sport);
+  const paceUnitLabel = swim ? `/100${units === 'metric' ? 'm' : 'y'}` : `/${distanceUnit(units)}`;
+  const distanceDigits = metersOf(data) > 0 && metersOf(data) < 3000 ? 2 : 1;
   const series =
-    (streams?.distance_m || streams?.distance_mi)?.map((_, i) => ({
-      distance: Number(convertDistance(streamDistanceMeters(streams, i), units).toFixed(3)),
-      pace: streams.pace_sec_per_mi?.[i] != null ? streams.pace_sec_per_mi[i] * paceFactor : null,
-      hr: streams.heartrate?.[i],
-      elev:
-        streamElevationMeters(streams, i) != null
-          ? convertElevation(streamElevationMeters(streams, i), units)
-          : null,
-    })) || [];
+    streams?.distance_m?.map((meters, i) => {
+      const pace = streamPaceSeconds(streams, i, sport, units);
+      return {
+        distance: Number(convertDistance(meters, units).toFixed(3)),
+        pace,
+        paceLabel: pace != null ? `${formatClock(pace)} ${paceUnitLabel}` : null,
+        hr: streams.heartrate?.[i],
+        elev:
+          streams.altitude_m?.[i] != null
+            ? convertElevation(streams.altitude_m[i], units)
+            : null,
+      };
+    }) || [];
+  if (series[0] && series[0].pace == null && series[1]?.pace != null) {
+    series[0].pace = series[1].pace;
+    series[0].paceLabel = series[1].paceLabel;
+  }
 
   const waiting = !auth?.authReady || loading;
-  const sport = sportOf(data);
-  const showPaceChart = series.length > 0 && (isPaceSport(sport) || isSwimSport(sport) || sport === 'Run');
+  const showPaceChart = series.length > 0 && (isPaceSport(sport) || swim);
   const speedValue = data ? formatSportSpeed(data, units) : '—';
   const speedLabel = isPaceSport(sport) || isSwimSport(sport) ? 'Pace' : 'Speed';
 
@@ -197,7 +212,7 @@ export default function ActivityDetail() {
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={{ stroke: 'var(--rs-rule)' }}
                         tickLine={false}
-                        tickFormatter={(v) => Number(v).toFixed(1)}
+                        tickFormatter={(v) => Number(v).toFixed(distanceDigits)}
                         minTickGap={28}
                       />
                       <YAxis
@@ -238,7 +253,7 @@ export default function ActivityDetail() {
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={{ stroke: 'var(--rs-rule)' }}
                         tickLine={false}
-                        tickFormatter={(v) => Number(v).toFixed(1)}
+                        tickFormatter={(v) => Number(v).toFixed(distanceDigits)}
                         minTickGap={28}
                       />
                       <YAxis
@@ -276,7 +291,7 @@ export default function ActivityDetail() {
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={{ stroke: 'var(--rs-rule)' }}
                         tickLine={false}
-                        tickFormatter={(v) => Number(v).toFixed(1)}
+                        tickFormatter={(v) => Number(v).toFixed(distanceDigits)}
                         minTickGap={28}
                       />
                       <YAxis

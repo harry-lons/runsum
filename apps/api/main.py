@@ -5,8 +5,8 @@ from flask_cors import CORS
 from datetime import datetime, timedelta, timezone
 import helpers as h
 from db import db_utils as db
-from dashboard import build_dashboard_payload, serialize_activity_detail
-from strava_api import create_strava_client
+from dashboard import build_dashboard_payload, chart_streams_from_strava, serialize_activity_detail
+from strava_api import StravaAPIError, create_strava_client
 import os
 import logging
 import argparse
@@ -102,7 +102,7 @@ def home():
 @app.route("/api/health")
 def health_check():
     """Lightweight health check endpoint for uptime monitoring"""
-    return {"status": "ok", "service": "runsum-backend"}, 200
+    return {"status": "ok", "service": "runsum-backend", "mock": strava.is_mock}, 200
 
 ###############
 # AUTH ROUTES #
@@ -286,9 +286,33 @@ def get_activities():
         
         return response_data, 200
     
+    except StravaAPIError as e:
+        return _strava_error_response(e, "Failed to fetch activities")
     except Exception as e:
         logger.error(f"Failed to fetch activities: {str(e)}", exc_info=True)
-        return jsonify({"error": f"Failed to fetch activities: {str(e)}"}), 500
+        return jsonify({"error": "Failed to fetch activities"}), 500
+
+
+def _strava_error_response(error: StravaAPIError, fallback: str):
+    status = 503 if error.status_code == 429 else 502
+    return jsonify({"error": fallback}), status
+
+
+def _activity_athlete_id(activity: dict):
+    athlete = activity.get("athlete") or {}
+    return athlete.get("id")
+
+
+def _fetch_all_activities(athlete, after, before) -> list:
+    activities = []
+    page = 1
+    while page <= 50:
+        batch = strava.fetch_activities(athlete, after, before, page=page)
+        activities.extend(batch)
+        if len(batch) < 200:
+            break
+        page += 1
+    return activities
 
 
 def _ensure_fresh_token(athlete, user_id):
@@ -316,24 +340,32 @@ def get_activity(activity_id):
 
         athlete = _ensure_fresh_token(athlete, user["id"])
         raw = strava.fetch_activity(athlete, activity_id)
-        if not raw:
+        if not raw or _activity_athlete_id(raw) != athlete["strava_id"]:
             return jsonify({"error": "Activity not found"}), 404
 
         detail = serialize_activity_detail(raw)
-        detail["streams"] = strava.fetch_streams(athlete, raw)
+        detail["streams"] = chart_streams_from_strava(strava.fetch_streams(athlete, raw))
         detail["mock"] = strava.is_mock
         detail["success"] = True
         return jsonify(detail), 200
+    except StravaAPIError as e:
+        if e.status_code == 404:
+            return jsonify({"error": "Activity not found"}), 404
+        return _strava_error_response(e, "Failed to fetch activity")
     except Exception as e:
         logger.error(f"Failed to fetch activity {activity_id}: {str(e)}", exc_info=True)
-        return jsonify({"error": f"Failed to fetch activity: {str(e)}"}), 500
+        return jsonify({"error": "Failed to fetch activity"}), 500
 
 
 @app.route('/api/dashboard', methods=['GET'])
 @jwt_required()
 def get_dashboard():
     try:
-        window_days = int(request.args.get('days', 28))
+        raw_days = request.args.get('days', '28')
+        try:
+            window_days = int(raw_days)
+        except (TypeError, ValueError):
+            return jsonify({"error": "days must be an integer"}), 400
         window_days = max(7, min(window_days, 90))
 
         user = get_jwt_identity()
@@ -347,12 +379,7 @@ def get_dashboard():
         after = int((now - timedelta(days=window_days + 2)).timestamp())
         before = int((now + timedelta(days=1)).timestamp())
 
-        all_activities = []
-        for page in range(1, 4):
-            batch = strava.fetch_activities(athlete, after, before, page=page)
-            all_activities.extend(batch)
-            if len(batch) < 200:
-                break
+        all_activities = _fetch_all_activities(athlete, after, before)
 
         payload = build_dashboard_payload(all_activities, window_days=window_days)
         payload["success"] = True
@@ -363,9 +390,11 @@ def get_dashboard():
             "id": athlete["strava_id"],
         }
         return jsonify(payload), 200
+    except StravaAPIError as e:
+        return _strava_error_response(e, "Failed to load dashboard")
     except Exception as e:
         logger.error(f"Failed to build dashboard: {str(e)}", exc_info=True)
-        return jsonify({"error": f"Failed to build dashboard: {str(e)}"}), 500
+        return jsonify({"error": "Failed to build dashboard"}), 500
 
 
 if __name__ == "__main__":

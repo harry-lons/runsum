@@ -18,9 +18,15 @@ export async function fetchDashboard(days) {
   });
 
   if (!response.ok) {
-    const err = new Error(`Dashboard request failed (${response.status})`);
-    err.status = response.status;
-    throw err;
+    let message = `Dashboard request failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (body?.error) message = body.error;
+    } catch (err) {
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
 
   return response.json();
@@ -50,9 +56,13 @@ export async function fetchActivity(activityId) {
     credentials: 'include',
   });
   if (!response.ok) {
-    const err = new Error(
-      response.status === 404 ? 'Activity not found' : `Activity request failed (${response.status})`
-    );
+    let message = response.status === 404 ? 'Activity not found' : `Activity request failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (body?.error) message = body.error;
+    } catch (parseErr) {
+    }
+    const err = new Error(message);
     err.status = response.status;
     throw err;
   }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../AuthContext';
 import Dashboard from './Dashboard';
@@ -15,12 +15,21 @@ beforeAll(() => {
     addEventListener() {},
     removeEventListener() {},
   }));
+  Element.prototype.scrollIntoView = jest.fn();
 });
 
 jest.mock('./dashboard/WeeklyChart', () => () => <div data-testid="weekly-chart" />);
 jest.mock('./dashboard/PaceChart', () => () => <div data-testid="pace-chart" />);
-jest.mock('./dashboard/ActivityHeatmap', () => ({ windowDays }) => (
-  <div data-testid="activity-heatmap">heatmap {windowDays}</div>
+jest.mock('./dashboard/ActivityHeatmap', () => ({ windowDays, onSelectDay }) => (
+  <div data-testid="activity-heatmap">
+    heatmap {windowDays}
+    <button type="button" onClick={() => onSelectDay?.('2026-11-22')}>
+      Show Nov 22
+    </button>
+    <button type="button" onClick={() => onSelectDay?.('2026-11-21')}>
+      Show Nov 21
+    </button>
+  </div>
 ));
 
 const sample = {
@@ -120,6 +129,33 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByTestId('activity-heatmap')).toHaveTextContent(`heatmap ${DASHBOARD_WINDOW_DAYS}`);
   expect(screen.getByText(/days with a session/)).toHaveTextContent('1 of 28 days with a session');
   expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /Nov 22/ })).toBeInTheDocument();
+});
+
+test('scrolls to the selected calendar day in the activity list', async () => {
+  global.fetch = jest.fn(() =>
+    Promise.resolve({
+      ok: true,
+      json: async () => sample,
+    })
+  );
+
+  wrap(<Dashboard />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Show Nov 22' }));
+  await waitFor(() => {
+    expect(document.getElementById('day-2026-11-22')).toHaveClass('is-selected');
+  });
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Show Nov 21' }));
+  await waitFor(() => {
+    expect(screen.getByText(/No activities on/)).toBeInTheDocument();
+  });
 });
 
 test('shows empty state when there are no activities', async () => {

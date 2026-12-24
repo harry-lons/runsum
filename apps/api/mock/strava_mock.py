@@ -322,7 +322,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
     active_days_this_week, days_this_week = calendar_week_activity(in_window)
 
     recent = []
-    for activity in sorted(in_window, key=lambda a: a["start_date"], reverse=True)[:15]:
+    for activity in sorted(in_window, key=lambda a: a["start_date"], reverse=True):
         dist = float(activity.get("distance") or 0)
         moving = float(activity.get("moving_time") or 0)
         recent.append({

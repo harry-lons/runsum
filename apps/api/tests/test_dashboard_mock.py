@@ -52,6 +52,7 @@ class DashboardMockTests(unittest.TestCase):
         self.assertGreater(payload["summary"]["distance_mi"], 0)
         self.assertTrue(payload["weekly"])
         self.assertTrue(payload["recent"])
+        self.assertEqual(len(payload["recent"]), payload["summary"]["activity_count"])
         self.assertTrue(payload["mock"])
         self.assertTrue(payload["summary"]["sessions"])
         self.assertTrue(any(row["key"] == "run" for row in payload["summary"]["sessions"]))

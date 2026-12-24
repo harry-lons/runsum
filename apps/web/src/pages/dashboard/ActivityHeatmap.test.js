@@ -74,6 +74,32 @@ test('renders sport icons for the sports on that day', () => {
   expect(cell.querySelectorAll('.heatmap__sport')).toHaveLength(3);
 });
 
+test('calls onSelectDay when a calendar day is clicked', () => {
+  const onSelectDay = jest.fn();
+  const days = [
+    {
+      date: '2026-12-21',
+      count: 1,
+      moving_time_label: '40m 00s',
+      level: 2,
+      sports: [{ key: 'run', label: 'Run', moving_s: 2400 }],
+    },
+    { date: '2026-12-22', count: 0, moving_time_label: '0m 00s', level: 0, sports: [] },
+  ];
+  render(
+    <ActivityHeatmap
+      days={days}
+      windowDays={days.length}
+      onSelectDay={onSelectDay}
+      selectedDay="2026-12-21"
+    />
+  );
+  const restDay = screen.getByRole('button', { name: /Tue, Dec 22/ });
+  fireEvent.click(restDay);
+  expect(onSelectDay).toHaveBeenCalledWith('2026-12-22');
+  expect(screen.getByRole('button', { name: /Mon, Dec 21/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('renders every day of a longer dashboard window', () => {
   const days = daysFrom('2026-11-25', 28);
   render(<ActivityHeatmap days={days} windowDays={days.length} />);

@@ -404,13 +404,18 @@ html[data-theme='dark'] .app-nav {
   appearance: none;
   border: none;
   padding: 8px 8px 7px;
-  cursor: default;
+  cursor: pointer;
   text-align: left;
   font: inherit;
   overflow: hidden;
 }
 
-button.heatmap__cell:focus-visible {
+button.heatmap__cell:hover {
+  box-shadow: inset 0 0 0 1px var(--rs-accent);
+}
+
+button.heatmap__cell:focus-visible,
+button.heatmap__cell.is-selected {
   outline: 2px solid var(--rs-accent);
   outline-offset: 1px;
 }
@@ -590,10 +595,40 @@ html[data-theme='dark'] .heatmap__cell--4 {
 }
 
 .dash-feed {
-  list-style: none;
   margin: 0;
   padding: 0;
   border-top: 1px solid var(--rs-rule);
+}
+
+.dash-feed__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dash-feed__day-title {
+  margin: 0;
+  padding: 14px 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rs-ink-2);
+}
+
+.dash-feed__day.is-selected .dash-feed__day-title,
+.dash-feed__empty-day {
+  color: var(--rs-ink);
+}
+
+.dash-feed__day.is-selected {
+  background: var(--rs-accent-soft);
+  box-shadow: inset 2px 0 0 var(--rs-accent);
+}
+
+.dash-feed__empty-day {
+  margin: 0;
+  padding: 12px 8px;
+  border-top: 1px solid var(--rs-rule);
+  font-size: 14px;
 }
 
 .dash-feed__head,

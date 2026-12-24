@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthContext } from '../AuthContext';
 import AppNav from './std/AppNav';
@@ -18,16 +18,60 @@ function formatActivityDate(iso) {
   });
 }
 
+function activityDay(iso) {
+  return (iso || '').slice(0, 10);
+}
+
+function formatDayHeading(isoDate) {
+  return formatActivityDate(`${isoDate}T12:00:00`);
+}
+
+function groupActivitiesByDay(activities) {
+  const groups = [];
+  for (const activity of activities || []) {
+    const date = activityDay(activity.start_date_local);
+    const last = groups[groups.length - 1];
+    if (!last || last.date !== date) {
+      groups.push({ date, activities: [activity] });
+    } else {
+      last.activities.push(activity);
+    }
+  }
+  return groups;
+}
+
+function scrollBelowNav(node) {
+  if (!node) return;
+  const nav = document.querySelector('.app-nav');
+  const offset = (nav?.getBoundingClientRect().height || 0) + 12;
+  node.style.scrollMarginTop = `${offset}px`;
+  node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function Dashboard() {
   const auth = useContext(AuthContext);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [dayJump, setDayJump] = useState(0);
+  const dayRefs = useRef({});
 
   const retry = useCallback(() => {
     setReloadKey((k) => k + 1);
   }, []);
+
+  const showDay = useCallback((date) => {
+    setSelectedDay(date);
+    setDayJump((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDay) return;
+    const target = dayRefs.current[selectedDay] || dayRefs.current.feed;
+    scrollBelowNav(target);
+  }, [selectedDay, dayJump]);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +177,8 @@ function Dashboard() {
                 <ActivityHeatmap
                   days={data.heatmap}
                   windowDays={data.window_days || DASHBOARD_WINDOW_DAYS}
+                  selectedDay={selectedDay}
+                  onSelectDay={showDay}
                 />
                 <p className="heatmap-panel__meta">
                   <strong>
@@ -155,8 +201,23 @@ function Dashboard() {
               <PaceChart weekly={data.weekly} />
             </section>
 
-            <section className="dashboard__section">
+            <section
+              className="dashboard__section"
+              ref={(node) => {
+                dayRefs.current.feed = node;
+              }}
+            >
               <h2 className="dashboard__section-title">Recent</h2>
+              {selectedDay && !(data.recent || []).some((act) => activityDay(act.start_date_local) === selectedDay) ? (
+                <p
+                  className="dash-feed__empty-day"
+                  ref={(node) => {
+                    dayRefs.current[selectedDay] = node;
+                  }}
+                >
+                  No activities on {formatDayHeading(selectedDay)}.
+                </p>
+              ) : null}
               <div className="dash-feed__head" aria-hidden="true">
                 <span>Date</span>
                 <span>Activity</span>
@@ -164,22 +225,36 @@ function Dashboard() {
                 <span className="dash-feed__num">Pace</span>
                 <span className="dash-feed__num">Time</span>
               </div>
-              <ul className="dash-feed">
-                {data.recent.map((act) => (
-                  <li key={act.id}>
-                    <Link className="dash-feed__row" to={`/activity/${act.id}`}>
-                      <span className="dash-feed__date">{formatActivityDate(act.start_date_local)}</span>
-                      <span className="dash-feed__main">
-                        <span className="dash-feed__name">{act.name}</span>
-                        <span className="dash-feed__type">{act.type}</span>
-                      </span>
-                      <span className="dash-feed__num">{act.distance_mi} mi</span>
-                      <span className="dash-feed__num">{act.pace ? `${act.pace}` : '—'}</span>
-                      <span className="dash-feed__num">{act.moving_time_label}</span>
-                    </Link>
-                  </li>
+              <div className="dash-feed">
+                {groupActivitiesByDay(data.recent).map((group) => (
+                  <div
+                    key={group.date}
+                    id={`day-${group.date}`}
+                    className={`dash-feed__day${selectedDay === group.date ? ' is-selected' : ''}`}
+                    ref={(node) => {
+                      dayRefs.current[group.date] = node;
+                    }}
+                  >
+                    <h3 className="dash-feed__day-title">{formatDayHeading(group.date)}</h3>
+                    <ul className="dash-feed__list">
+                      {group.activities.map((act) => (
+                        <li key={act.id}>
+                          <Link className="dash-feed__row" to={`/activity/${act.id}`}>
+                            <span className="dash-feed__date">{formatActivityDate(act.start_date_local)}</span>
+                            <span className="dash-feed__main">
+                              <span className="dash-feed__name">{act.name}</span>
+                              <span className="dash-feed__type">{act.type}</span>
+                            </span>
+                            <span className="dash-feed__num">{act.distance_mi} mi</span>
+                            <span className="dash-feed__num">{act.pace ? `${act.pace}` : '—'}</span>
+                            <span className="dash-feed__num">{act.moving_time_label}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </section>
 
             {data.highlights?.length > 0 && (

@@ -42,7 +42,7 @@ function dayDetail(cell) {
     : `${formatDayLabel(cell.date)} · ${time}`;
 }
 
-export default function ActivityHeatmap({ days, windowDays }) {
+export default function ActivityHeatmap({ days, windowDays, onSelectDay, selectedDay }) {
   const [tip, setTip] = useState(null);
   const cells = days || [];
   if (!cells.length) {
@@ -89,8 +89,10 @@ export default function ActivityHeatmap({ days, windowDays }) {
                 <button
                   key={cellDay.date}
                   type="button"
-                  className={`heatmap__cell heatmap__cell--${cellDay.level}`}
+                  className={`heatmap__cell heatmap__cell--${cellDay.level}${selectedDay === cellDay.date ? ' is-selected' : ''}`}
                   aria-label={dayDetail(cellDay)}
+                  aria-pressed={selectedDay === cellDay.date}
+                  onClick={() => onSelectDay?.(cellDay.date)}
                   onMouseEnter={(event) => showTip(cellDay, event)}
                   onMouseLeave={() => setTip(null)}
                   onFocus={(event) => showTip(cellDay, event)}

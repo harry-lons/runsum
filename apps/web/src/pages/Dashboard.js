@@ -8,6 +8,19 @@ import WeeklyChart from './dashboard/WeeklyChart';
 import PaceChart from './dashboard/PaceChart';
 import ActivityHeatmap from './dashboard/ActivityHeatmap';
 import { parseStravaLocalDateTime } from './dashboard/stravaLocalTime';
+import {
+  distanceUnit,
+  elevationMetersOf,
+  formatDistance,
+  formatDistanceValue,
+  formatElevation,
+  formatHighlightValue,
+  formatPace,
+  formatSportSpeed,
+  highlightLabel,
+  metersOf,
+  useUnits,
+} from '../units';
 
 function formatActivityDate(iso) {
   if (!iso) return '';
@@ -58,6 +71,7 @@ function Dashboard() {
   const [selectedDay, setSelectedDay] = useState(null);
   const [dayJump, setDayJump] = useState(0);
   const dayRefs = useRef({});
+  const units = useUnits();
 
   const retry = useCallback(() => {
     setReloadKey((k) => k + 1);
@@ -151,12 +165,16 @@ function Dashboard() {
 
             <section className="dashboard__kpis" aria-label="Summary">
               <div className="dashboard__kpi">
-                <div className="dashboard__kpi-value">{summary.distance_mi}</div>
-                <div className="dashboard__kpi-label">Miles</div>
+                <div className="dashboard__kpi-value">{formatDistanceValue(metersOf(summary), units)}</div>
+                <div className="dashboard__kpi-label">{units === 'metric' ? 'Kilometers' : 'Miles'}</div>
               </div>
               <div className="dashboard__kpi">
-                <div className="dashboard__kpi-value">{summary.avg_run_pace || '—'}</div>
-                <div className="dashboard__kpi-label">Avg run pace /mi</div>
+                <div className="dashboard__kpi-value">
+                  {summary.run_distance_m
+                    ? formatPace(summary.run_distance_m, summary.run_moving_s, units).replace(` / ${distanceUnit(units)}`, '')
+                    : summary.avg_run_pace || '—'}
+                </div>
+                <div className="dashboard__kpi-label">Avg run pace /{distanceUnit(units)}</div>
               </div>
               <div className="dashboard__kpi">
                 <div className="dashboard__kpi-value">{summary.moving_time_label}</div>
@@ -194,12 +212,12 @@ function Dashboard() {
 
             <section className="dashboard__section">
               <h2 className="dashboard__section-title">Weekly distance</h2>
-              <WeeklyChart weekly={data.weekly} />
+              <WeeklyChart weekly={data.weekly} units={units} />
             </section>
 
             <section className="dashboard__section">
               <h2 className="dashboard__section-title">Run pace trend</h2>
-              <PaceChart weekly={data.weekly} />
+              <PaceChart weekly={data.weekly} units={units} />
             </section>
 
             <section
@@ -223,7 +241,7 @@ function Dashboard() {
                 <span>Date</span>
                 <span>Activity</span>
                 <span className="dash-feed__num">Dist</span>
-                <span className="dash-feed__num">Pace</span>
+                <span className="dash-feed__num">Speed</span>
                 <span className="dash-feed__num">Time</span>
               </div>
               <div className="dash-feed">
@@ -246,8 +264,8 @@ function Dashboard() {
                               <span className="dash-feed__name">{act.name}</span>
                               <span className="dash-feed__type">{act.type}</span>
                             </span>
-                            <span className="dash-feed__num">{act.distance_mi} mi</span>
-                            <span className="dash-feed__num">{act.pace ? `${act.pace}` : '—'}</span>
+                            <span className="dash-feed__num">{formatDistance(metersOf(act), units, 2)}</span>
+                            <span className="dash-feed__num">{formatSportSpeed(act, units)}</span>
                             <span className="dash-feed__num">{act.moving_time_label}</span>
                           </Link>
                         </li>
@@ -264,9 +282,9 @@ function Dashboard() {
                 <ul className="dash-highlights">
                   {data.highlights.map((h) => (
                     <li key={h.label} className="dash-highlights__row">
-                      <span className="dash-highlights__label">{h.label}</span>
+                      <span className="dash-highlights__label">{highlightLabel(h, units)}</span>
                       <span className="dash-highlights__name">{h.name}</span>
-                      <span className="dash-highlights__value">{h.value}</span>
+                      <span className="dash-highlights__value">{formatHighlightValue(h, units)}</span>
                     </li>
                   ))}
                 </ul>
@@ -284,7 +302,7 @@ function Dashboard() {
                         <span>{s.type}</span>
                         <span>
                           {s.count}
-                          {s.distance_mi > 0 ? ` · ${s.distance_mi} mi` : ''}
+                          {metersOf(s) > 0 ? ` · ${formatDistance(metersOf(s), units, 1)}` : ''}
                         </span>
                       </li>
                     ))}
@@ -300,7 +318,7 @@ function Dashboard() {
                 minute: '2-digit',
               })}
               {' · '}
-              {Math.round(summary.elevation_ft).toLocaleString()} ft elevation
+              {formatElevation(elevationMetersOf(summary), units)} elevation
             </p>
           </>
         )}

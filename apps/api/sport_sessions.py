@@ -142,6 +142,7 @@ def sport_mix_rows(activities: list[dict[str, Any]], meters_to_miles) -> list[di
             "type": (bucket["plural"] if bucket["count"] != 1 else bucket["singular"]).capitalize(),
             "key": session["key"],
             "count": bucket["count"],
+            "distance_m": round(bucket["distance_m"], 1),
             "distance_mi": round(meters_to_miles(bucket["distance_m"]), 2),
             "label": session["label"],
         })

@@ -15,6 +15,21 @@ import { AuthContext } from '../AuthContext';
 import AppNav from './std/AppNav';
 import { fetchActivity } from './dashboard/dashboardApi';
 import { parseStravaLocalDateTime } from './dashboard/stravaLocalTime';
+import {
+  convertDistance,
+  convertElevation,
+  distanceUnit,
+  elevationMetersOf,
+  elevationUnit,
+  formatClock,
+  formatDistanceValue,
+  formatSportSpeed,
+  isPaceSport,
+  isSwimSport,
+  metersOf,
+  sportOf,
+  useUnits,
+} from '../units';
 
 function formatWhen(iso) {
   if (!iso) return '';
@@ -27,31 +42,39 @@ function formatWhen(iso) {
   });
 }
 
-function secondsToPace(sec) {
-  if (sec == null || Number.isNaN(sec)) return '—';
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function StreamTooltip({ active, payload, label, unit }) {
+function StreamTooltip({ active, payload, label, unit, units }) {
   if (!active || !payload?.length) return null;
   const value = payload[0].value;
   let display = value;
-  if (unit === 'pace') display = `${secondsToPace(value)} /mi`;
+  if (unit === 'pace') display = `${formatClock(value)} /${distanceUnit(units)}`;
   else if (unit === 'hr') display = `${Math.round(value)} bpm`;
-  else if (unit === 'ft') display = `${Math.round(value)} ft`;
+  else if (unit === 'elev') display = `${Math.round(value)} ${elevationUnit(units)}`;
   return (
     <div className="dash-tooltip">
-      <div className="dash-tooltip__label">{Number(label).toFixed(1)} mi</div>
+      <div className="dash-tooltip__label">
+        {Number(label).toFixed(1)} {distanceUnit(units)}
+      </div>
       <div className="dash-tooltip__value">{display}</div>
     </div>
   );
 }
 
+function streamDistanceMeters(streams, index) {
+  if (streams?.distance_m?.[index] != null) return streams.distance_m[index];
+  if (streams?.distance_mi?.[index] != null) return streams.distance_mi[index] * 1609.344;
+  return 0;
+}
+
+function streamElevationMeters(streams, index) {
+  if (streams?.altitude_m?.[index] != null) return streams.altitude_m[index];
+  if (streams?.altitude_ft?.[index] != null) return streams.altitude_ft[index] / 3.28084;
+  return null;
+}
+
 export default function ActivityDetail() {
   const { activityId } = useParams();
   const auth = useContext(AuthContext);
+  const units = useUnits();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -82,15 +105,23 @@ export default function ActivityDetail() {
   }, [activityId, auth?.authReady, auth?.isAuthenticated]);
 
   const streams = data?.streams;
-  const paceSeries =
-    streams?.distance_mi?.map((mi, i) => ({
-      mi,
-      pace: streams.pace_sec_per_mi[i],
-      hr: streams.heartrate[i],
-      elev: streams.altitude_ft[i],
+  const paceFactor = units === 'metric' ? 1 / 1.609344 : 1;
+  const series =
+    (streams?.distance_m || streams?.distance_mi)?.map((_, i) => ({
+      distance: Number(convertDistance(streamDistanceMeters(streams, i), units).toFixed(3)),
+      pace: streams.pace_sec_per_mi?.[i] != null ? streams.pace_sec_per_mi[i] * paceFactor : null,
+      hr: streams.heartrate?.[i],
+      elev:
+        streamElevationMeters(streams, i) != null
+          ? convertElevation(streamElevationMeters(streams, i), units)
+          : null,
     })) || [];
 
   const waiting = !auth?.authReady || loading;
+  const sport = sportOf(data);
+  const showPaceChart = series.length > 0 && (isPaceSport(sport) || isSwimSport(sport) || sport === 'Run');
+  const speedValue = data ? formatSportSpeed(data, units) : '—';
+  const speedLabel = isPaceSport(sport) || isSwimSport(sport) ? 'Pace' : 'Speed';
 
   return (
     <div className="dashboard-page">
@@ -125,12 +156,12 @@ export default function ActivityDetail() {
 
             <section className="dashboard__kpis" aria-label="Activity stats">
               <div className="dashboard__kpi">
-                <div className="dashboard__kpi-value">{data.distance_mi}</div>
-                <div className="dashboard__kpi-label">Miles</div>
+                <div className="dashboard__kpi-value">{formatDistanceValue(metersOf(data), units, 2)}</div>
+                <div className="dashboard__kpi-label">{units === 'metric' ? 'Kilometers' : 'Miles'}</div>
               </div>
               <div className="dashboard__kpi">
-                <div className="dashboard__kpi-value">{data.pace || '—'}</div>
-                <div className="dashboard__kpi-label">Pace /mi</div>
+                <div className="dashboard__kpi-value">{speedValue}</div>
+                <div className="dashboard__kpi-label">{speedLabel}</div>
               </div>
               <div className="dashboard__kpi">
                 <div className="dashboard__kpi-value">{data.moving_time_label}</div>
@@ -138,9 +169,9 @@ export default function ActivityDetail() {
               </div>
               <div className="dashboard__kpi">
                 <div className="dashboard__kpi-value">
-                  {data.elevation_ft != null ? Math.round(data.elevation_ft).toLocaleString() : '—'}
+                  {elevationMetersOf(data) ? Math.round(convertElevation(elevationMetersOf(data), units)).toLocaleString() : '—'}
                 </div>
-                <div className="dashboard__kpi-label">Elevation ft</div>
+                <div className="dashboard__kpi-label">Elevation {elevationUnit(units)}</div>
               </div>
             </section>
 
@@ -154,15 +185,15 @@ export default function ActivityDetail() {
               </p>
             )}
 
-            {paceSeries.length > 0 && data.type === 'Run' && (
+            {showPaceChart && (
               <section className="dashboard__section">
                 <h2 className="dashboard__section-title">Pace</h2>
                 <div className="dash-chart" role="img" aria-label="Pace over distance">
                   <ResponsiveContainer width="100%" height={200}>
-                    <LineChart data={paceSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <LineChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <CartesianGrid vertical={false} stroke="var(--rs-rule)" />
                       <XAxis
-                        dataKey="mi"
+                        dataKey="distance"
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={{ stroke: 'var(--rs-rule)' }}
                         tickLine={false}
@@ -172,14 +203,14 @@ export default function ActivityDetail() {
                       <YAxis
                         reversed
                         domain={['dataMin - 20', 'dataMax + 20']}
-                        tickFormatter={secondsToPace}
+                        tickFormatter={formatClock}
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={false}
                         tickLine={false}
                         width={44}
                         tickCount={5}
                       />
-                      <Tooltip content={<StreamTooltip unit="pace" />} />
+                      <Tooltip content={<StreamTooltip unit="pace" units={units} />} />
                       <Line
                         type="linear"
                         dataKey="pace"
@@ -195,15 +226,15 @@ export default function ActivityDetail() {
               </section>
             )}
 
-            {paceSeries.length > 0 && data.average_heartrate && (
+            {series.length > 0 && data.average_heartrate && (
               <section className="dashboard__section">
                 <h2 className="dashboard__section-title">Heart rate</h2>
                 <div className="dash-chart" role="img" aria-label="Heart rate over distance">
                   <ResponsiveContainer width="100%" height={180}>
-                    <AreaChart data={paceSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <CartesianGrid vertical={false} stroke="var(--rs-rule)" />
                       <XAxis
-                        dataKey="mi"
+                        dataKey="distance"
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={{ stroke: 'var(--rs-rule)' }}
                         tickLine={false}
@@ -217,7 +248,7 @@ export default function ActivityDetail() {
                         tickLine={false}
                         width={36}
                       />
-                      <Tooltip content={<StreamTooltip unit="hr" />} />
+                      <Tooltip content={<StreamTooltip unit="hr" units={units} />} />
                       <Area
                         type="linear"
                         dataKey="hr"
@@ -233,18 +264,20 @@ export default function ActivityDetail() {
               </section>
             )}
 
-            {paceSeries.length > 0 && data.elevation_ft > 0 && (
+            {series.length > 0 && elevationMetersOf(data) > 0 && (
               <section className="dashboard__section">
                 <h2 className="dashboard__section-title">Elevation</h2>
                 <div className="dash-chart" role="img" aria-label="Elevation over distance">
                   <ResponsiveContainer width="100%" height={160}>
-                    <AreaChart data={paceSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <CartesianGrid vertical={false} stroke="var(--rs-rule)" />
                       <XAxis
-                        dataKey="mi"
+                        dataKey="distance"
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
                         axisLine={{ stroke: 'var(--rs-rule)' }}
                         tickLine={false}
+                        tickFormatter={(v) => Number(v).toFixed(1)}
+                        minTickGap={28}
                       />
                       <YAxis
                         tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
@@ -252,7 +285,7 @@ export default function ActivityDetail() {
                         tickLine={false}
                         width={40}
                       />
-                      <Tooltip content={<StreamTooltip unit="ft" />} />
+                      <Tooltip content={<StreamTooltip unit="elev" units={units} />} />
                       <Area
                         type="linear"
                         dataKey="elev"

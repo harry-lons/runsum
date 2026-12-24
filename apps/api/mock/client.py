@@ -42,27 +42,34 @@ def _synthetic_streams(activity: dict) -> dict[str, list]:
     rng = random.Random(int(activity.get("id") or 0))
 
     points = max(24, min(80, int(distance_m / 200) or 24))
+    distances_m = []
     distances_mi = []
     pace_sec = []
     heartrate = []
-    altitude = []
+    altitude_m = []
+    altitude_ft = []
 
     base_pace = (moving / max(meters_to_miles(distance_m), 0.01)) if distance_m else 480
     for i in range(points):
         t = i / (points - 1)
-        distances_mi.append(round(meters_to_miles(distance_m) * t, 3))
+        meters = distance_m * t
+        distances_m.append(round(meters, 1))
+        distances_mi.append(round(meters_to_miles(meters), 3))
         wave = math.sin(t * math.pi * 3) * 18 + math.sin(t * math.pi * 7) * 8
         pace_sec.append(round(max(240, base_pace + wave + rng.uniform(-6, 6)), 1))
         hr = avg_hr + (max_hr - avg_hr) * (0.35 + 0.5 * math.sin(t * math.pi)) + rng.uniform(-4, 4)
         heartrate.append(round(hr, 1))
-        alt = elev * math.sin(t * math.pi) * 0.85 + rng.uniform(-2, 2)
-        altitude.append(round(max(0, alt) * 3.28084, 1))
+        alt = max(0, elev * math.sin(t * math.pi) * 0.85 + rng.uniform(-2, 2))
+        altitude_m.append(round(alt, 1))
+        altitude_ft.append(round(alt * 3.28084, 1))
 
     return {
+        "distance_m": distances_m,
         "distance_mi": distances_mi,
         "pace_sec_per_mi": pace_sec,
         "heartrate": heartrate,
-        "altitude_ft": altitude,
+        "altitude_m": altitude_m,
+        "altitude_ft": altitude_ft,
     }
 
 

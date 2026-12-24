@@ -7,6 +7,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
+import { distanceUnit, formatClock, paceSeconds } from '../../units';
 
 function shortWeekLabel(isoDate) {
   if (!isoDate) return '';
@@ -21,28 +22,30 @@ function paceToSeconds(pace) {
   return m * 60 + s;
 }
 
-function secondsToPace(sec) {
-  if (sec == null || Number.isNaN(sec)) return '—';
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function ChartTooltip({ active, payload, label }) {
+function ChartTooltip({ active, payload, label, units }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="dash-tooltip">
       <div className="dash-tooltip__label">Week of {shortWeekLabel(label)}</div>
-      <div className="dash-tooltip__value">{secondsToPace(payload[0].value)} /mi</div>
+      <div className="dash-tooltip__value">
+        {formatClock(payload[0].value)} /{distanceUnit(units)}
+      </div>
     </div>
   );
 }
 
-export default function PaceChart({ weekly }) {
+export default function PaceChart({ weekly, units = 'imperial' }) {
   const data = (weekly || [])
     .map((w) => ({
       week_start: w.week_start,
-      paceSec: paceToSeconds(w.avg_run_pace),
+      paceSec:
+        w.run_distance_m && w.run_moving_s
+          ? paceSeconds(w.run_distance_m, w.run_moving_s, units)
+          : (() => {
+              const imperial = paceToSeconds(w.avg_run_pace);
+              if (imperial == null) return null;
+              return units === 'metric' ? imperial / 1.609344 : imperial;
+            })(),
     }))
     .filter((w) => w.paceSec != null);
 
@@ -65,13 +68,13 @@ export default function PaceChart({ weekly }) {
           <YAxis
             reversed
             domain={['dataMin - 15', 'dataMax + 15']}
-            tickFormatter={secondsToPace}
+            tickFormatter={formatClock}
             tick={{ fill: 'var(--rs-ink-3)', fontSize: 12 }}
             axisLine={false}
             tickLine={false}
             width={44}
           />
-          <Tooltip content={<ChartTooltip />} />
+          <Tooltip content={<ChartTooltip units={units} />} />
           <Line
             type="linear"
             dataKey="paceSec"

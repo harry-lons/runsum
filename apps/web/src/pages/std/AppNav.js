@@ -2,6 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useContext, useEffect, useState } from 'react';
 import { AuthContext } from '../../AuthContext';
 import { resolveTheme, toggleTheme } from '../../theme';
+import { resolveUnits, toggleUnits } from '../../units';
 
 export default function AppNav() {
   const auth = useContext(AuthContext);
@@ -9,15 +10,19 @@ export default function AppNav() {
   const onDashboard =
     location.pathname === '/dashboard' || location.pathname.startsWith('/activity/');
   const [theme, setThemeState] = useState(() => resolveTheme());
+  const [units, setUnitsState] = useState(() => resolveUnits());
 
   useEffect(() => {
-    const sync = () => setThemeState(resolveTheme());
-    window.addEventListener('runsum-theme', sync);
+    const syncTheme = () => setThemeState(resolveTheme());
+    const syncUnits = () => setUnitsState(resolveUnits());
+    window.addEventListener('runsum-theme', syncTheme);
+    window.addEventListener('runsum-units', syncUnits);
     const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-    media?.addEventListener?.('change', sync);
+    media?.addEventListener?.('change', syncTheme);
     return () => {
-      window.removeEventListener('runsum-theme', sync);
-      media?.removeEventListener?.('change', sync);
+      window.removeEventListener('runsum-theme', syncTheme);
+      window.removeEventListener('runsum-units', syncUnits);
+      media?.removeEventListener?.('change', syncTheme);
     };
   }, []);
 
@@ -58,15 +63,26 @@ export default function AppNav() {
             <span className="app-nav__name">{auth.firstName}</span>
           ) : null}
           {onDashboard ? (
-            <button
-              type="button"
-              className="app-nav__theme"
-              onClick={() => setThemeState(toggleTheme())}
-              aria-pressed={theme === 'dark'}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {theme === 'dark' ? 'Light' : 'Dark'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="app-nav__theme"
+                onClick={() => setUnitsState(toggleUnits())}
+                aria-pressed={units === 'metric'}
+                aria-label={units === 'metric' ? 'Switch to imperial units' : 'Switch to metric units'}
+              >
+                {units === 'metric' ? 'km' : 'mi'}
+              </button>
+              <button
+                type="button"
+                className="app-nav__theme"
+                onClick={() => setThemeState(toggleTheme())}
+                aria-pressed={theme === 'dark'}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              >
+                {theme === 'dark' ? 'Light' : 'Dark'}
+              </button>
+            </>
           ) : null}
           <button
             type="button"

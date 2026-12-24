@@ -634,7 +634,7 @@ html[data-theme='dark'] .heatmap__cell--4 {
 .dash-feed__head,
 .dash-feed__row {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 72px 72px 72px;
+  grid-template-columns: 110px minmax(0, 1fr) 80px 96px 72px;
   gap: 12px;
   align-items: baseline;
   padding: 10px 8px;
@@ -697,6 +697,7 @@ html[data-theme='dark'] .heatmap__cell--4 {
   font-variant-numeric: tabular-nums;
   color: var(--rs-ink-2);
   text-align: right;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

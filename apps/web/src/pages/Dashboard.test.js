@@ -18,6 +18,10 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = jest.fn();
 });
 
+beforeEach(() => {
+  localStorage.setItem('runsum-units', 'imperial');
+});
+
 jest.mock('./dashboard/WeeklyChart', () => () => <div data-testid="weekly-chart" />);
 jest.mock('./dashboard/PaceChart', () => () => <div data-testid="pace-chart" />);
 jest.mock('./dashboard/ActivityHeatmap', () => ({ windowDays, onSelectDay }) => (
@@ -44,10 +48,14 @@ const sample = {
   summary: {
     activity_count: 12,
     run_count: 10,
+    distance_m: 68558.0544,
     distance_mi: 42.6,
     moving_time_label: '5h 12m',
     moving_time_s: 18720,
+    run_distance_m: 16093.44,
+    run_moving_s: 4620,
     avg_run_pace: '7:42',
+    elevation_m: 365.8,
     elevation_ft: 1200,
     active_days: 1,
     sessions: [
@@ -68,18 +76,36 @@ const sample = {
       name: 'Tempo — Riverside',
       type: 'Run',
       start_date_local: '2026-11-22T07:00:00Z',
+      distance_m: 11426.3424,
       distance_mi: 7.1,
       moving_time: 3200,
       moving_time_label: '53m 20s',
+      average_speed_mps: 3.5707,
       pace: '7:30',
+      elevation_m: 36.6,
       elevation_ft: 120,
       strava_url: 'https://www.strava.com/activities/1',
     },
+    {
+      id: 3,
+      name: 'Commute',
+      type: 'Ride',
+      start_date_local: '2026-11-22T17:00:00Z',
+      distance_m: 21529.4,
+      distance_mi: 13.38,
+      moving_time: 3195,
+      moving_time_label: '53m 15s',
+      average_speed_mps: 6.737,
+      pace: null,
+      elevation_m: 90.9,
+      elevation_ft: 298,
+      strava_url: 'https://www.strava.com/activities/3',
+    },
   ],
-  highlights: [{ label: 'Longest run', name: 'Long run', value: '16.2 mi', id: 2 }],
+  highlights: [{ label: 'Longest run', name: 'Long run', kind: 'distance', distance_m: 26071.3728, value: '16.2 mi', id: 2 }],
   sport_mix: [
-    { type: 'Run', count: 10, distance_mi: 40 },
-    { type: 'Ride', count: 2, distance_mi: 2.6 },
+    { type: 'Run', count: 10, distance_m: 64373.76, distance_mi: 40 },
+    { type: 'Ride', count: 2, distance_m: 4184.2944, distance_mi: 2.6 },
   ],
   athlete: { first_name: 'Alex', last_name: 'Runner', id: 900001 },
 };
@@ -120,6 +146,10 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByText('42.6')).toBeInTheDocument();
   expect(screen.getByText('7:42')).toBeInTheDocument();
   expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();
+  expect(screen.getByText('Speed')).toBeInTheDocument();
+  expect(screen.getByText('7:31 / mi')).toBeInTheDocument();
+  expect(screen.getByText('15.1 mph')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /switch to metric units/i })).toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument();
   expect(screen.getByText('Dashboard')).toBeInTheDocument();
   expect(screen.getByText('Lookback')).toBeInTheDocument();
@@ -185,6 +215,30 @@ test('scrolls to the selected calendar day in the activity list', async () => {
   await waitFor(() => {
     expect(screen.getByText(/No activities on/)).toBeInTheDocument();
   });
+});
+
+test('switches recent speed and distance to metric units', async () => {
+  global.fetch = jest.fn(() =>
+    Promise.resolve({
+      ok: true,
+      json: async () => sample,
+    })
+  );
+
+  wrap(<Dashboard />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: /switch to metric units/i }));
+
+  await waitFor(() => {
+    expect(screen.getByText('4:40 / km')).toBeInTheDocument();
+  });
+  expect(screen.getByText('24.3 km/h')).toBeInTheDocument();
+  expect(screen.getByText('Kilometers')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /switch to imperial units/i })).toBeInTheDocument();
 });
 
 test('shows empty state when there are no activities', async () => {

@@ -7,6 +7,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
+import { convertDistance, distanceUnit, metersOf } from '../../units';
 
 function shortWeekLabel(isoDate) {
   if (!isoDate) return '';
@@ -14,22 +15,25 @@ function shortWeekLabel(isoDate) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function ChartTooltip({ active, payload, label }) {
+function ChartTooltip({ active, payload, label, units }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
   return (
     <div className="dash-tooltip">
       <div className="dash-tooltip__label">Week of {shortWeekLabel(label)}</div>
-      <div className="dash-tooltip__value">{row.distance_mi} mi</div>
+      <div className="dash-tooltip__value">
+        {Number(row.distance).toFixed(1)} {distanceUnit(units)}
+      </div>
       <div className="dash-tooltip__meta">{row.activities} activities</div>
     </div>
   );
 }
 
-export default function WeeklyChart({ weekly }) {
+export default function WeeklyChart({ weekly, units = 'imperial' }) {
   const data = (weekly || []).map((w) => ({
     ...w,
     label: shortWeekLabel(w.week_start),
+    distance: Number(convertDistance(metersOf(w), units).toFixed(2)),
   }));
 
   return (
@@ -51,9 +55,9 @@ export default function WeeklyChart({ weekly }) {
             width={36}
             unit=""
           />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--rs-accent-soft)' }} />
+          <Tooltip content={<ChartTooltip units={units} />} cursor={{ fill: 'var(--rs-accent-soft)' }} />
           <Bar
-            dataKey="distance_mi"
+            dataKey="distance"
             fill="var(--rs-accent)"
             radius={[2, 2, 0, 0]}
             maxBarSize={48}

@@ -68,18 +68,6 @@ def athlete_today(activities: list[dict]):
     return (datetime.now(timezone.utc) + timedelta(seconds=offset)).date()
 
 
-def calendar_week_activity(activities: list[dict], today=None) -> tuple[int, int]:
-    today = today or athlete_today(activities)
-    days_elapsed = today.weekday() + 1
-    week_start = today - timedelta(days=today.weekday())
-    active = {
-        activity_local_date(activity)
-        for activity in activities
-        if week_start <= activity_local_date(activity) <= today
-    }
-    return len(active), days_elapsed
-
-
 def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
     tallies: dict[str, dict[str, Any]] = {}
     for activity in activities:
@@ -273,7 +261,8 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "avg_run_pace": format_pace(bucket["run_distance_m"], bucket["run_moving_s"]),
         })
 
-    active_days_this_week, days_this_week = calendar_week_activity(in_window)
+    heatmap = build_heatmap(in_window, window_days)
+    active_days = sum(1 for cell in heatmap if cell["count"] > 0)
 
     recent = []
     for activity in sorted(in_window, key=lambda a: a["start_date"], reverse=True):
@@ -324,7 +313,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
 
     return {
         "window_days": window_days,
-        "heatmap": build_heatmap(in_window, window_days),
+        "heatmap": heatmap,
         "as_of": now.isoformat(),
         "summary": {
             "activity_count": len(in_window),
@@ -335,8 +324,7 @@ def build_dashboard_payload(activities: list[dict], window_days: int = 28) -> di
             "moving_time_s": int(total_moving),
             "avg_run_pace": format_pace(run_distance, run_moving),
             "elevation_ft": round(elev * 3.28084, 0),
-            "active_days_this_week": active_days_this_week,
-            "days_this_week": days_this_week,
+            "active_days": active_days,
         },
         "weekly": weekly,
         "recent": recent,

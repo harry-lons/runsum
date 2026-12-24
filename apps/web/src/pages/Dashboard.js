@@ -164,11 +164,11 @@ function Dashboard() {
               </div>
               <div className="dashboard__kpi">
                 <div className="dashboard__kpi-value">
-                  {summary.days_this_week
-                    ? `${summary.active_days_this_week}/${summary.days_this_week}`
+                  {summary.active_days != null
+                    ? `${summary.active_days}/${data.window_days || DASHBOARD_WINDOW_DAYS}`
                     : '—'}
                 </div>
-                <div className="dashboard__kpi-label">Days active this week</div>
+                <div className="dashboard__kpi-label">Days active</div>
               </div>
             </section>
 

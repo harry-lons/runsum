@@ -56,13 +56,12 @@ class DashboardMockTests(unittest.TestCase):
         self.assertTrue(payload["mock"])
         self.assertTrue(payload["summary"]["sessions"])
         self.assertTrue(any(row["key"] == "run" for row in payload["summary"]["sessions"]))
-        self.assertIn("active_days_this_week", payload["summary"])
-        self.assertGreaterEqual(payload["summary"]["days_this_week"], 1)
-        self.assertLessEqual(payload["summary"]["days_this_week"], 7)
-        self.assertLessEqual(
-            payload["summary"]["active_days_this_week"],
-            payload["summary"]["days_this_week"],
+        self.assertIn("active_days", payload["summary"])
+        self.assertEqual(
+            payload["summary"]["active_days"],
+            sum(1 for cell in payload["heatmap"] if cell["count"] > 0),
         )
+        self.assertLessEqual(payload["summary"]["active_days"], payload["window_days"])
         self.assertEqual(len(payload["heatmap"]), payload["window_days"])
         self.assertTrue(any(cell["count"] > 0 for cell in payload["heatmap"]))
         self.assertLess(payload["heatmap"][0]["date"], payload["heatmap"][-1]["date"])

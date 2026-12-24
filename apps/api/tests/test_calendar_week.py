@@ -8,7 +8,7 @@ from pathlib import Path
 API_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_ROOT))
 
-from mock.strava_mock import calendar_week_activity
+from dashboard import calendar_week_activity
 
 
 class CalendarWeekTests(unittest.TestCase):

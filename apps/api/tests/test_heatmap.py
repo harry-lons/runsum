@@ -8,7 +8,8 @@ from pathlib import Path
 API_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_ROOT))
 
-from mock.strava_mock import build_heatmap, mock_fetch_activities
+from dashboard import build_heatmap
+from mock.client import fetch_fixture_activities
 from sport_sessions import session_icon_label
 
 
@@ -78,7 +79,7 @@ class HeatmapSportTests(unittest.TestCase):
         )
 
     def test_fixture_busy_day_shows_top_three_sports(self):
-        activities = mock_fetch_activities(0, 2_000_000_000, page=1)
+        activities = fetch_fixture_activities(0, 2_000_000_000, page=1)
         cells = {
             cell["date"]: cell
             for cell in build_heatmap(activities, window_days=28, today=date(2026, 12, 22))

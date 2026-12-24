@@ -1,12 +1,12 @@
 from flask import Flask, request, jsonify, make_response, g
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity, set_access_cookies, unset_jwt_cookies
 from dotenv import load_dotenv
-from stravalib import Client
 from flask_cors import CORS
 from datetime import datetime, timedelta, timezone
 import helpers as h
 from db import db_utils as db
-from mock import strava_mock as mock
+from dashboard import build_dashboard_payload, serialize_activity_detail
+from strava_api import create_strava_client
 import os
 import logging
 import argparse
@@ -18,7 +18,8 @@ CLIENT_ID = os.getenv('CLIENT_ID')
 CLIENT_SECRET = os.getenv('CLIENT_SECRET')
 FRONTEND_URL = os.getenv('FRONTEND_URL')
 SECURE = os.getenv('SECURE') == 'true' # convert t/f string to boolean
-JWT_SECRET = os.getenv('JWT_SECRET') or ('dev-mock-secret' if mock.is_mock_mode() else None)
+strava = create_strava_client(CLIENT_ID, CLIENT_SECRET)
+JWT_SECRET = os.getenv('JWT_SECRET') or ('dev-mock-secret' if strava.is_mock else None)
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -94,9 +95,6 @@ def expired_token_callback(jwt_header, jwt_payload):
     logger.warning(f"Expired token for user: {jwt_payload.get('sub', 'unknown')}")
     return jsonify({"error": "Token has expired"}), 401
 
-# Strava client
-auth_client = Client()
-
 @app.route("/")
 def home():
     return "Hello HTTPS!"
@@ -118,74 +116,46 @@ def authenticate_me():
         code = data['code']
         logger.debug(f"Auth code received (length: {len(code)})")
 
-        if mock.is_mock_mode() and code in ("mock", "demo"):
-            logger.info("Mock Strava login")
-            athlete_info = mock.mock_athlete()
-            acc_tok, ref_tok, exp_at = mock.mock_login_tokens()
-            athlete_id = athlete_info["id"]
-            firstname = athlete_info["firstname"]
-            lastname = athlete_info["lastname"]
-
-            existing_athlete = db.get_athlete_by_id(athlete_id)
-            if existing_athlete:
-                db.update_athlete_tokens(athlete_id, acc_tok, ref_tok, exp_at)
-                db.update_athlete_name(athlete_id, firstname, lastname)
-            else:
-                db.create_athlete(athlete_id, firstname, lastname, acc_tok, ref_tok, exp_at)
-
-            JWT = create_access_token(
-                identity={"id": athlete_id, "first_name": firstname},
-                expires_delta=timedelta(days=30),
-            )
-            resp = jsonify({"first_name": firstname, "id": athlete_id, "success": True, "mock": True})
-            set_access_cookies(resp, JWT)
-            return resp, 200
-        
-        # Exchange auth code for Strava tokens
         logger.info("Exchanging auth code for Strava tokens")
-        acc_tok, ref_tok, exp_at = h.get_token_from_code(
-            auth_client, code, CLIENT_ID=CLIENT_ID, CLIENT_SECRET=CLIENT_SECRET
-        )
+        acc_tok, ref_tok, exp_at = strava.exchange_code(code)
         logger.debug(f"Access token obtained (expires at: {exp_at})")
-        
-        temp_client = Client(access_token=acc_tok)
+
         logger.info("Fetching athlete information from Strava")
-        athlete = temp_client.get_athlete()
-        logger.info(f"Athlete fetched: {athlete.firstname} {athlete.lastname} (ID: {athlete.id})")
-        
-        # Create or update athlete in database
-        existing_athlete = db.get_athlete_by_id(athlete.id)
+        athlete = strava.get_athlete(acc_tok)
+        logger.info(f"Athlete fetched: {athlete['firstname']} {athlete['lastname']} (ID: {athlete['id']})")
+
+        existing_athlete = db.get_athlete_by_id(athlete["id"])
         if existing_athlete:
-            logger.info(f"Updating existing athlete in database (ID: {athlete.id})")
-            db.update_athlete_tokens(athlete.id, acc_tok, ref_tok, exp_at)
-            db.update_athlete_name(athlete.id, athlete.firstname, athlete.lastname)
+            logger.info(f"Updating existing athlete in database (ID: {athlete['id']})")
+            db.update_athlete_tokens(athlete["id"], acc_tok, ref_tok, exp_at)
+            db.update_athlete_name(athlete["id"], athlete["firstname"], athlete["lastname"])
         else:
-            logger.info(f"Creating new athlete in database (ID: {athlete.id})")
+            logger.info(f"Creating new athlete in database (ID: {athlete['id']})")
             db.create_athlete(
-                athlete.id, 
-                athlete.firstname, 
-                athlete.lastname,
-                acc_tok, 
-                ref_tok, 
+                athlete["id"],
+                athlete["firstname"],
+                athlete["lastname"],
+                acc_tok,
+                ref_tok,
                 exp_at
             )
-        
-        # Create JWT for session management
+
         athleteIdentity = {
-            "id": athlete.id,
-            "first_name": athlete.firstname
+            "id": athlete["id"],
+            "first_name": athlete["firstname"]
         }
         logger.info("Creating JWT for session management")
         JWT = create_access_token(identity=athleteIdentity, expires_delta=timedelta(days=30))
-        
+
         resp = jsonify({
-            "first_name": athlete.firstname, 
-            "id": athlete.id,
-            "success": True
+            "first_name": athlete["firstname"],
+            "id": athlete["id"],
+            "success": True,
+            "mock": strava.is_mock,
         })
         set_access_cookies(resp, JWT)
-        logger.info(f"Login successful for athlete ID: {athlete.id}")
-        
+        logger.info(f"Login successful for athlete ID: {athlete['id']}")
+
         return resp, 200
     
     except Exception as e:
@@ -290,26 +260,13 @@ def get_activities():
             logger.warning(f"User not found in database (ID: {user['id']})")
             return jsonify({"error": "User not found in database"}), 404
         
-        now = datetime.now()
-        expires_at = athlete['expires_at']
-        
-        if expires_at <= now:
-            # Token is expired, refresh it
-            logger.info("Access token expired, refreshing...")
-            token_refresh_start = time.time()
-            new_access_token, new_expires_at = h.refresh_strava_token(
-                athlete['refresh_token'], CLIENT_ID, CLIENT_SECRET
-            )
-            # Update database with new access token (refresh token stays the same)
-            db.update_athlete_tokens(user["id"], new_access_token, athlete['refresh_token'], new_expires_at)
-            # Update athlete dict with new access token for this request
-            athlete['access_token'] = new_access_token
-            athlete['expires_at'] = new_expires_at
-            token_refresh_duration = (time.time() - token_refresh_start) * 1000
-            logger.info(f"[TIMING] Token refresh: {token_refresh_duration:.2f}ms")
+        token_refresh_start = time.time()
+        athlete = _ensure_fresh_token(athlete, user["id"])
+        token_refresh_duration = (time.time() - token_refresh_start) * 1000
+        logger.info(f"[TIMING] Token refresh: {token_refresh_duration:.2f}ms")
 
         fetch_start = time.time()
-        activities_list = h.fetch_activities(athlete, after, before, page=page)
+        activities_list = strava.fetch_activities(athlete, after, before, page=page)
         fetch_duration = (time.time() - fetch_start) * 1000
         logger.info(f"[TIMING] Total fetch_activities call: {fetch_duration:.2f}ms")
         
@@ -340,13 +297,8 @@ def _ensure_fresh_token(athlete, user_id):
     if expires_at > now:
         return athlete
 
-    if mock.is_mock_mode() or str(athlete.get("access_token", "")).startswith("mock-"):
-        return athlete
-
     logger.info("Access token expired, refreshing...")
-    new_access_token, new_expires_at = h.refresh_strava_token(
-        athlete['refresh_token'], CLIENT_ID, CLIENT_SECRET
-    )
+    new_access_token, new_expires_at = strava.refresh_token(athlete['refresh_token'])
     db.update_athlete_tokens(user_id, new_access_token, athlete['refresh_token'], new_expires_at)
     athlete['access_token'] = new_access_token
     athlete['expires_at'] = new_expires_at
@@ -363,11 +315,13 @@ def get_activity(activity_id):
             return jsonify({"error": "User not found in database"}), 404
 
         athlete = _ensure_fresh_token(athlete, user["id"])
-        raw = h.fetch_activity(athlete, activity_id)
+        raw = strava.fetch_activity(athlete, activity_id)
         if not raw:
             return jsonify({"error": "Activity not found"}), 404
 
-        detail = mock.serialize_activity_detail(raw, include_streams=True)
+        detail = serialize_activity_detail(raw)
+        detail["streams"] = strava.fetch_streams(athlete, raw)
+        detail["mock"] = strava.is_mock
         detail["success"] = True
         return jsonify(detail), 200
     except Exception as e:
@@ -395,13 +349,14 @@ def get_dashboard():
 
         all_activities = []
         for page in range(1, 4):
-            batch = h.fetch_activities(athlete, after, before, page=page)
+            batch = strava.fetch_activities(athlete, after, before, page=page)
             all_activities.extend(batch)
             if len(batch) < 200:
                 break
 
-        payload = mock.build_dashboard_payload(all_activities, window_days=window_days)
+        payload = build_dashboard_payload(all_activities, window_days=window_days)
         payload["success"] = True
+        payload["mock"] = strava.is_mock
         payload["athlete"] = {
             "first_name": athlete["firstname"],
             "last_name": athlete["lastname"],

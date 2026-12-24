@@ -14,10 +14,11 @@ import {
 import { AuthContext } from '../AuthContext';
 import AppNav from './std/AppNav';
 import { fetchActivity } from './dashboard/dashboardApi';
+import { parseStravaLocalDateTime } from './dashboard/stravaLocalTime';
 
 function formatWhen(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleString(undefined, {
+  return parseStravaLocalDateTime(iso).toLocaleString(undefined, {
     weekday: 'long',
     month: 'short',
     day: 'numeric',

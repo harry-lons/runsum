@@ -7,10 +7,11 @@ import { DASHBOARD_WINDOW_DAYS } from './dashboard/period';
 import WeeklyChart from './dashboard/WeeklyChart';
 import PaceChart from './dashboard/PaceChart';
 import ActivityHeatmap from './dashboard/ActivityHeatmap';
+import { parseStravaLocalDateTime } from './dashboard/stravaLocalTime';
 
 function formatActivityDate(iso) {
   if (!iso) return '';
-  const d = new Date(iso);
+  const d = parseStravaLocalDateTime(iso);
   return d.toLocaleDateString(undefined, {
     weekday: 'short',
     month: 'short',

@@ -46,6 +46,9 @@ def format_duration(seconds: float) -> str:
 
 
 def activity_local_date(activity: dict):
+    # start_date_local is already the activity's local clock time. Strava still
+    # suffixes it with Z, so take the calendar date from that timestamp as
+    # written instead of converting it into another timezone.
     raw = activity.get("start_date_local") or activity.get("start_date")
     return parse_activity_ts(raw).date()
 

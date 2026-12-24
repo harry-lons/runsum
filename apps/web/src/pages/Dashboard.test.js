@@ -130,6 +130,35 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByText(/days with a session/)).toHaveTextContent('1 of 28 days with a session');
   expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /Nov 22/ })).toBeInTheDocument();
+  expect(screen.getAllByText('Sun, Nov 22').length).toBeGreaterThan(1);
+});
+
+test('keeps an early Strava local start on the same list day', async () => {
+  global.fetch = jest.fn(() =>
+    Promise.resolve({
+      ok: true,
+      json: async () => ({
+        ...sample,
+        recent: [
+          {
+            ...sample.recent[0],
+            name: 'Night Ride',
+            type: 'Ride',
+            start_date_local: '2026-12-05T06:30:00Z',
+          },
+        ],
+      }),
+    })
+  );
+
+  wrap(<Dashboard />);
+
+  await waitFor(() => {
+    expect(screen.getByText('Night Ride')).toBeInTheDocument();
+  });
+  expect(screen.getByRole('heading', { name: /Dec 5/ })).toBeInTheDocument();
+  expect(screen.getAllByText('Sat, Dec 5').length).toBeGreaterThan(1);
+  expect(screen.queryByText('Fri, Dec 4')).not.toBeInTheDocument();
 });
 
 test('scrolls to the selected calendar day in the activity list', async () => {

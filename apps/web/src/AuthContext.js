@@ -44,7 +44,6 @@ export default function AuthProvider({ children }) {
                 setIsAuthenticated(true);
                 return true;
             } else {
-                console.error("logging in with code failed")
                 setIsAuthenticated(false);
                 setFirstName("");
                 return false;
@@ -59,17 +58,13 @@ export default function AuthProvider({ children }) {
             return;
         }
 
-        console.log("AuthContext: useEffect checking login status. Path:", window.location.pathname);
-
         const doLogin = async () => {
             try {
                 const success = await login();
-                console.log("AuthContext: doLogin finished. Success:", success);
                 const path = window.location.pathname;
                 
                 if (path === "/") {
                     if (success) {
-                        console.log("AuthContext: Redirecting to /dashboard");
                         navigate("/dashboard");
                     }
                     return;
@@ -107,9 +102,7 @@ export default function AuthProvider({ children }) {
     }, [navigate]);
 
     const logout = async () => {
-        console.log("AuthContext: logout triggered");
         await apiLogout();
-        console.log("AuthContext: apiLogout finished, clearing local state");
         setIsAuthenticated(false);
         setFirstName("");
         navigate("/");

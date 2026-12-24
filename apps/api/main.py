@@ -17,11 +17,10 @@ db.init_db()
 CLIENT_ID = os.getenv('CLIENT_ID')
 CLIENT_SECRET = os.getenv('CLIENT_SECRET')
 FRONTEND_URL = os.getenv('FRONTEND_URL')
-SECURE = os.getenv('SECURE') == 'true' # convert t/f string to boolean
+SECURE = os.getenv('SECURE') == 'true'
 strava = create_strava_client(CLIENT_ID, CLIENT_SECRET)
 JWT_SECRET = os.getenv('JWT_SECRET') or ('dev-mock-secret' if strava.is_mock else None)
 
-# Set up logging
 logger = logging.getLogger(__name__)
 logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -30,17 +29,13 @@ logging.basicConfig(
 
 app = Flask(__name__)
 
-# Enable CORS - simplified for same-origin deployment
-# When both frontend and backend are on runsum.harrylons.com, CORS is minimal
-# Still allow FRONTEND_URL for backward compatibility during transition
+# Allow FRONTEND_URL during the same-origin transition.
 CORS(app, resources={r"/*": {"origins": [FRONTEND_URL, "https://runsum.harrylons.com", "http://localhost:3010"]}}, 
      supports_credentials=True,
      expose_headers=['Set-Cookie'])
 
-# Add after_request handler to ensure CORS headers are present on ALL responses (including redirects)
 @app.after_request
 def after_request(response):
-    """Ensure CORS headers are present on all responses, including errors and redirects"""
     origin = request.headers.get('Origin')
     allowed_origins = [FRONTEND_URL, "https://runsum.harrylons.com", "http://localhost:3010"]
     if origin in allowed_origins:
@@ -50,35 +45,30 @@ def after_request(response):
         response.headers['Access-Control-Allow-Methods'] = 'GET,POST,PUT,DELETE,OPTIONS'
     return response
 
-# Flask-JWT-Extended configuration
 app.config['JWT_SECRET_KEY'] = JWT_SECRET
 app.config["JWT_TOKEN_LOCATION"] = ["cookies"]
 app.config["JWT_COOKIE_SECURE"] = SECURE
 
-# For same-origin deployment (frontend and backend on same domain), use Lax
-# This is more secure and works better with mobile browsers
+# Lax works for same-origin deploys and mobile browsers.
 SAMESITE_SETTING = "Lax"
 
 app.config["JWT_COOKIE_SAMESITE"] = SAMESITE_SETTING
-app.config["JWT_COOKIE_CSRF_PROTECT"] = True  # Keep CSRF protection enabled
+app.config["JWT_COOKIE_CSRF_PROTECT"] = True
 
-# Cookie Domain - set to .harrylons.com to work across subdomains in production
-# For local dev, None (default) is fine
+# Production cookies are shared across .harrylons.com subdomains.
 COOKIE_DOMAIN = ".harrylons.com" if SECURE else None
 app.config["JWT_COOKIE_DOMAIN"] = COOKIE_DOMAIN
 
-# CSRF Cookie Configuration - must match JWT cookie settings
 app.config["JWT_CSRF_IN_COOKIES"] = True
-app.config["JWT_CSRF_CHECK_FORM"] = False  # Only check headers
+app.config["JWT_CSRF_CHECK_FORM"] = False
 app.config["JWT_ACCESS_CSRF_COOKIE_NAME"] = "csrf_access_token"
 app.config["JWT_ACCESS_CSRF_COOKIE_PATH"] = "/"
-app.config["JWT_ACCESS_CSRF_COOKIE_SAMESITE"] = SAMESITE_SETTING  # Must match JWT cookie
-app.config["JWT_ACCESS_CSRF_COOKIE_SECURE"] = SECURE  # Must match JWT cookie
-app.config["JWT_ACCESS_CSRF_COOKIE_DOMAIN"] = COOKIE_DOMAIN  # Must match JWT cookie
+app.config["JWT_ACCESS_CSRF_COOKIE_SAMESITE"] = SAMESITE_SETTING
+app.config["JWT_ACCESS_CSRF_COOKIE_SECURE"] = SECURE
+app.config["JWT_ACCESS_CSRF_COOKIE_DOMAIN"] = COOKIE_DOMAIN
 
 jwt = JWTManager(app)
 
-# JWT error handlers
 @jwt.unauthorized_loader
 def unauthorized_callback(callback):
     logger.warning(f"Unauthorized access attempt: {callback}")
@@ -101,12 +91,7 @@ def home():
 
 @app.route("/api/health")
 def health_check():
-    """Lightweight health check endpoint for uptime monitoring"""
     return {"status": "ok", "service": "runsum-backend", "mock": strava.is_mock}, 200
-
-###############
-# AUTH ROUTES #
-###############
 
 @app.route("/api/auth/login", methods=['POST'])
 def authenticate_me():
@@ -168,10 +153,8 @@ def logout_with_cookies():
     response = jsonify({"msg": "logout successful"})
     unset_jwt_cookies(response)
     
-    # Manually clear cookies with explicit domain settings for production
-    # This ensures cookies are properly cleared with the same domain they were set with
+    # Clear with the same domain the cookies were set on.
     if COOKIE_DOMAIN:
-        # Clear the JWT access token cookie
         response.set_cookie(
             'access_token_cookie',
             value='',
@@ -183,7 +166,6 @@ def logout_with_cookies():
             httponly=True,
             samesite=SAMESITE_SETTING
         )
-        # Clear the CSRF token cookie
         response.set_cookie(
             'csrf_access_token',
             value='',
@@ -192,7 +174,7 @@ def logout_with_cookies():
             path='/',
             domain=COOKIE_DOMAIN,
             secure=SECURE,
-            httponly=False,  # CSRF tokens are not httponly
+            httponly=False,
             samesite=SAMESITE_SETTING
         )
     
@@ -227,9 +209,6 @@ def who_am_i():
         logger.error(f"Failed to fetch user information: {str(e)}", exc_info=True)
         return jsonify({"error": "Failed to fetch user information"}), 500
 
-##############
-# ACTIVITIES #
-##############
 @app.route('/api/activities', methods=['GET'])
 @jwt_required()
 def get_activities():
@@ -243,11 +222,11 @@ def get_activities():
         
         if before is None or after is None:
             logger.warning("Missing date parameters in request")
-            return jsonify({"msg": "Missing start or end date in request"}), 400 # 400 Bad Request
+            return jsonify({"msg": "Missing start or end date in request"}), 400
 
         if page is None:
             logger.warning("Missing page parameter in request")
-            return jsonify({"msg": "Missing page parameter in activities request"}), 400 # 400 Bad Request
+            return jsonify({"msg": "Missing page parameter in activities request"}), 400
         
         db_start = time.time()
         user = get_jwt_identity()
@@ -398,27 +377,23 @@ def get_dashboard():
 
 
 if __name__ == "__main__":
-    # Parse command-line arguments
     parser = argparse.ArgumentParser(description='Run the Runsum backend server')
     parser.add_argument('-v', '--verbose', action='store_true', 
                         help='Enable verbose mode for detailed logging')
     args = parser.parse_args()
     
-    # Set logging level based on verbose flag
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
         logger.info("Verbose mode enabled - logging level set to DEBUG")
     else:
         logging.getLogger().setLevel(logging.INFO)
     
-    # Use PORT from the environment when present; default to 3011 for local
     port = int(os.getenv('PORT', 3011))
     
     logger.info(f"Starting server on port {port}")
     logger.info(f"Frontend URL: {FRONTEND_URL}")
     logger.info(f"Secure mode: {SECURE}")
     
-    # Use 0.0.0.0 to accept connections from any IP (required for cloud hosting)
-    # Debug locally; set FLASK_DEBUG=0 (or false/no) to disable
+    # Bind all interfaces so cloud hosts can reach the process.
     debug_mode = os.getenv('FLASK_DEBUG', '1').lower() not in ('0', 'false', 'no')
     app.run(host='0.0.0.0', port=port, debug=debug_mode)

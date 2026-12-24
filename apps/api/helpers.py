@@ -1,5 +1,8 @@
+import logging
 from datetime import datetime
 from db import db_utils as db
+
+logger = logging.getLogger(__name__)
 
 
 def log_query(athlete_id, start_date, end_date):
@@ -19,8 +22,8 @@ def log_query(athlete_id, start_date, end_date):
 
         connection.commit()
         return True
-    except Exception as error:
-        print(f"Error logging query: {error}")
+    except Exception:
+        logger.exception("Error logging query")
         connection.rollback()
         raise
     finally:

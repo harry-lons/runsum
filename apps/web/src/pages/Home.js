@@ -16,10 +16,10 @@ function Home(props) {
     const auth = useContext(AuthContext);
     const navigate = useNavigate();
 
-    if (!CLIENT_ID || !CALLBACK_DOMAIN) {
-        console.log("Missing or misconfigured .env file!");
-    }
-    let to = "https://www.strava.com/oauth/authorize?client_id=" + CLIENT_ID + "&redirect_uri=" + CALLBACK_DOMAIN + "/landing&response_type=code&scope=activity:read_all";
+    const oauthReady = Boolean(CLIENT_ID && CALLBACK_DOMAIN);
+    let to = oauthReady
+        ? "https://www.strava.com/oauth/authorize?client_id=" + CLIENT_ID + "&redirect_uri=" + CALLBACK_DOMAIN + "/landing&response_type=code&scope=activity:read_all"
+        : "/";
 
     useEffect(() => {
         let cancelled = false;
@@ -55,9 +55,13 @@ function Home(props) {
 
     return (
         <div className='home-page'>
-            <Button component={Link} to={to}>
-                <img src={StravaButtonIcon} alt="Connect with Strava" />
-            </Button>
+            {oauthReady ? (
+                <Button component={Link} to={to}>
+                    <img src={StravaButtonIcon} alt="Connect with Strava" />
+                </Button>
+            ) : (
+                <p className="home-demo-error">Strava login is not configured.</p>
+            )}
             {mockEnabled ? (
                 <button
                     type="button"

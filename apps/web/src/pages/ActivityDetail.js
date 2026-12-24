@@ -62,7 +62,10 @@ function StreamTooltip({ active, payload, label, unit, units, sport, distanceDig
   if (!active || !payload?.length) return null;
   const value = payload[0].value;
   let display = value;
-  if (unit === 'pace') display = payload[0].payload.paceLabel || `${formatClock(value)} /${distanceUnit(units)}`;
+  if (unit === 'pace') {
+    const paceUnit = isSwimSport(sport) ? `/100${units === 'metric' ? 'm' : 'y'}` : `/${distanceUnit(units)}`;
+    display = payload[0].payload.paceLabel || `${formatClock(value)} ${paceUnit}`;
+  }
   else if (unit === 'hr') display = `${Math.round(value)} bpm`;
   else if (unit === 'elev') display = `${Math.round(value)} ${elevationUnit(units)}`;
   return (
@@ -186,8 +189,14 @@ export default function ActivityDetail() {
 
             <section className="dashboard__kpis" aria-label="Activity stats">
               <div className="dashboard__kpi">
-                <div className="dashboard__kpi-value">{formatDistanceValue(metersOf(data), units, 2)}</div>
-                <div className="dashboard__kpi-label">{units === 'metric' ? 'Kilometers' : 'Miles'}</div>
+                <div className="dashboard__kpi-value">
+                  {swim
+                    ? Math.round(streamDistanceValue(metersOf(data), sport, units)).toLocaleString()
+                    : formatDistanceValue(metersOf(data), units, 2)}
+                </div>
+                <div className="dashboard__kpi-label">
+                  {swim ? (units === 'metric' ? 'Meters' : 'Yards') : units === 'metric' ? 'Kilometers' : 'Miles'}
+                </div>
               </div>
               <div className="dashboard__kpi">
                 <div className="dashboard__kpi-value">{speedValue}</div>

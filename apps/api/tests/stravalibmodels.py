@@ -43,7 +43,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from stravalib import Client
 from dotenv import load_dotenv
 from db import db_utils as db
-import helpers as h
+from strava_api import LiveStravaClient
 
 # Import stravalib models to inspect them
 try:
@@ -456,9 +456,19 @@ def main():
     print(f"✓ Found athlete: {athlete['firstname']} {athlete['lastname']}")
     print(f"  Token expires: {athlete['expires_at']}")
     
-    # Get valid Strava client (will refresh token if needed)
     print("\n🔑 Getting Strava API client...")
-    client = h.get_valid_strava_client(athlete, CLIENT_ID, CLIENT_SECRET)
+    strava = LiveStravaClient(CLIENT_ID, CLIENT_SECRET)
+    if athlete["expires_at"] <= datetime.now():
+        access_token, expires_at = strava.refresh_token(athlete["refresh_token"])
+        db.update_athlete_tokens(
+            athlete["strava_id"],
+            access_token,
+            athlete["refresh_token"],
+            expires_at,
+        )
+        athlete["access_token"] = access_token
+        athlete["expires_at"] = expires_at
+    client = Client(access_token=athlete["access_token"])
     print("✓ Client authenticated")
     
     # Show model definitions first

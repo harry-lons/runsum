@@ -289,7 +289,7 @@ Updates athlete's name (in case it changed on Strava).
 ```
 runsum-backend/
 ├── main.py                 # Flask application with routes
-├── helpers.py             # Strava OAuth helper functions
+├── helpers.py             # Query logging
 ├── db/
 │   ├── db_utils.py        # Database connection and query functions
 │   ├── dbtest.py          # Database connection test

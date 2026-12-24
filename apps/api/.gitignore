@@ -11,3 +11,5 @@
 /db/db_diagnose.py
 /db/__pycache__/
 /harry/
+.venv/
+

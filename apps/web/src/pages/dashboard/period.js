@@ -1,0 +1,1 @@
+export const DASHBOARD_WINDOW_DAYS = 28;

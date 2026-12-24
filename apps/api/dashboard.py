@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import math
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from sport_sessions import (
+    activity_sport,
+    session_group,
+    session_icon_label,
+    sport_mix_rows,
+    summarize_sessions,
+)
+
+
+def parse_activity_ts(value: str) -> datetime:
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    return datetime.fromisoformat(value)
+
+
+def average_speed_mps(activity: dict, distance_m: float, moving_time: float) -> float:
+    speed = activity.get("average_speed")
+    if speed:
+        return float(speed)
+    if distance_m > 0 and moving_time > 0:
+        return distance_m / moving_time
+    return 0.0
+
+
+def format_duration(seconds: float) -> str:
+    seconds = int(seconds or 0)
+    hours = seconds // 3600
+    minutes = (seconds % 3600) // 60
+    secs = seconds % 60
+    if hours:
+        return f"{hours}h {minutes:02d}m"
+    return f"{minutes}m {secs:02d}s"
+
+
+def activity_local_date(activity: dict):
+    # start_date_local is already the activity's local clock time. Strava still
+    # suffixes it with Z, so take the calendar date from that timestamp as
+    # written instead of converting it into another timezone.
+    raw = activity.get("start_date_local") or activity.get("start_date")
+    return parse_activity_ts(raw).date()
+
+
+def athlete_utc_offset(activities: list[dict]) -> int:
+    counts: dict[int, int] = {}
+    for activity in activities:
+        if activity.get("utc_offset") is None:
+            continue
+        offset = int(activity["utc_offset"])
+        counts[offset] = counts.get(offset, 0) + 1
+    if not counts:
+        return 0
+    return max(counts, key=lambda offset: (counts[offset], offset))
+
+
+def athlete_today(activities: list[dict], today: date | None = None) -> date:
+    if today is not None:
+        return today
+    offset = athlete_utc_offset(activities)
+    return (datetime.now(timezone.utc) + timedelta(seconds=offset)).date()
+
+
+def local_week_start(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _day_sports(activities: list[dict], limit: int = 3) -> list[dict[str, Any]]:
+    tallies: dict[str, dict[str, Any]] = {}
+    for activity in activities:
+        key, singular, _plural = session_group(activity_sport(activity))
+        row = tallies.get(key)
+        if row is None:
+            tallies[key] = {
+                "key": key,
+                "label": session_icon_label(key, singular),
+                "moving_s": 0,
+            }
+            row = tallies[key]
+        row["moving_s"] += int(activity.get("moving_time") or 0)
+
+    ranked = sorted(tallies.values(), key=lambda row: (-row["moving_s"], row["key"]))
+    return ranked[:limit]
+
+
+def build_heatmap(activities: list[dict], window_days: int, today=None) -> list[dict[str, Any]]:
+    today = athlete_today(activities, today)
+    start = today - timedelta(days=max(window_days, 1) - 1)
+    by_day: dict[str, dict[str, Any]] = {}
+    cursor = start
+    while cursor <= today:
+        by_day[cursor.isoformat()] = {
+            "count": 0,
+            "moving_s": 0.0,
+            "distance_m": 0.0,
+            "activities": [],
+        }
+        cursor += timedelta(days=1)
+
+    for activity in activities:
+        key = activity_local_date(activity).isoformat()
+        if key not in by_day:
+            continue
+        bucket = by_day[key]
+        bucket["count"] += 1
+        bucket["moving_s"] += float(activity.get("moving_time") or 0)
+        bucket["distance_m"] += float(activity.get("distance") or 0)
+        bucket["activities"].append(activity)
+
+    peak = max((row["moving_s"] for row in by_day.values()), default=0)
+    cells = []
+    for key, row in by_day.items():
+        moving = row["moving_s"]
+        if moving <= 0:
+            level = 0
+        elif peak <= 0:
+            level = 1
+        else:
+            level = min(4, max(1, math.ceil((moving / peak) * 4)))
+        cells.append({
+            "date": key,
+            "count": int(row["count"]),
+            "moving_s": int(moving),
+            "moving_time_label": format_duration(moving),
+            "distance_m": round(row["distance_m"], 1),
+            "level": level,
+            "sports": _day_sports(row["activities"]),
+        })
+    return cells
+
+
+def serialize_activity_detail(activity: dict) -> dict[str, Any]:
+    dist = float(activity.get("distance") or 0)
+    moving = float(activity.get("moving_time") or 0)
+    sport = activity_sport(activity)
+    elevation_m = float(activity.get("total_elevation_gain") or 0)
+    speed_mps = average_speed_mps(activity, dist, moving)
+    return {
+        "id": activity.get("id"),
+        "name": activity.get("name"),
+        "type": sport,
+        "start_date_local": activity.get("start_date_local") or activity.get("start_date"),
+        "distance_m": round(dist, 1),
+        "moving_time": int(moving),
+        "moving_time_label": format_duration(moving),
+        "elapsed_time": int(activity.get("elapsed_time") or moving),
+        "elevation_m": round(elevation_m, 1),
+        "average_heartrate": activity.get("average_heartrate"),
+        "max_heartrate": activity.get("max_heartrate"),
+        "average_speed_mps": round(speed_mps, 3),
+        "suffer_score": activity.get("suffer_score"),
+        "strava_url": f"https://www.strava.com/activities/{activity.get('id')}",
+    }
+
+
+def chart_streams_from_strava(raw_streams: dict | None) -> dict[str, list] | None:
+    if not raw_streams:
+        return None
+
+    distance = (raw_streams.get("distance") or {}).get("data") or []
+    time_s = (raw_streams.get("time") or {}).get("data") or []
+    heartrate = (raw_streams.get("heartrate") or {}).get("data") or []
+    altitude = (raw_streams.get("altitude") or {}).get("data") or []
+    if len(distance) < 2 or len(time_s) != len(distance):
+        return None
+
+    return {
+        "time_s": [round(float(value), 1) for value in time_s],
+        "distance_m": [round(float(meters), 1) for meters in distance],
+        "heartrate": [
+            heartrate[i] if i < len(heartrate) else None
+            for i in range(len(distance))
+        ],
+        "altitude_m": [
+            round(float(altitude[i]), 1) if i < len(altitude) else None
+            for i in range(len(distance))
+        ],
+    }
+
+
+def activities_in_local_window(
+    activities: list[dict],
+    window_days: int,
+    today: date | None = None,
+) -> tuple[list[dict], date]:
+    today = athlete_today(activities, today)
+    start = today - timedelta(days=max(window_days, 1) - 1)
+    in_window = [
+        activity
+        for activity in activities
+        if start <= activity_local_date(activity) <= today
+    ]
+    return in_window, today
+
+
+def build_dashboard_payload(
+    activities: list[dict],
+    window_days: int = 28,
+    today: date | None = None,
+) -> dict[str, Any]:
+    in_window, today = activities_in_local_window(activities, window_days, today)
+    window_start = today - timedelta(days=max(window_days, 1) - 1)
+
+    sessions = summarize_sessions(in_window)
+
+    total_distance = sum(a.get("distance") or 0 for a in in_window)
+    total_moving = sum(a.get("moving_time") or 0 for a in in_window)
+    elev = sum(a.get("total_elevation_gain") or 0 for a in in_window)
+
+    weeks: dict[str, dict[str, float]] = {}
+    cursor = local_week_start(window_start)
+    end_week = local_week_start(today)
+    while cursor <= end_week:
+        weeks[cursor.isoformat()] = {
+            "distance_m": 0.0,
+            "moving_s": 0.0,
+            "count": 0,
+        }
+        cursor += timedelta(days=7)
+
+    for activity in in_window:
+        key = local_week_start(activity_local_date(activity)).isoformat()
+        if key not in weeks:
+            weeks[key] = {
+                "distance_m": 0.0,
+                "moving_s": 0.0,
+                "count": 0,
+            }
+        bucket = weeks[key]
+        bucket["distance_m"] += float(activity.get("distance") or 0)
+        bucket["moving_s"] += float(activity.get("moving_time") or 0)
+        bucket["count"] += 1
+
+    weekly = []
+    for key in sorted(weeks.keys()):
+        bucket = weeks[key]
+        weekly.append({
+            "week_start": key,
+            "distance_m": round(bucket["distance_m"], 1),
+            "moving_s": int(bucket["moving_s"]),
+            "activities": int(bucket["count"]),
+        })
+
+    heatmap = build_heatmap(in_window, window_days, today=today)
+    active_days = sum(1 for cell in heatmap if cell["count"] > 0)
+
+    recent = []
+    for activity in sorted(in_window, key=lambda a: a["start_date"], reverse=True):
+        dist = float(activity.get("distance") or 0)
+        moving = float(activity.get("moving_time") or 0)
+        recent.append({
+            "id": activity.get("id"),
+            "name": activity.get("name"),
+            "type": activity_sport(activity),
+            "start_date_local": activity.get("start_date_local") or activity.get("start_date"),
+            "distance_m": round(dist, 1),
+            "moving_time": int(moving),
+            "moving_time_label": format_duration(moving),
+            "average_speed_mps": round(average_speed_mps(activity, dist, moving), 3),
+            "elevation_m": round(float(activity.get("total_elevation_gain") or 0), 1),
+            "average_heartrate": activity.get("average_heartrate"),
+            "strava_url": f"https://www.strava.com/activities/{activity.get('id')}",
+        })
+
+    return {
+        "window_days": window_days,
+        "heatmap": heatmap,
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "summary": {
+            "activity_count": len(in_window),
+            "sessions": sessions,
+            "distance_m": round(total_distance, 1),
+            "moving_time_label": format_duration(total_moving),
+            "moving_time_s": int(total_moving),
+            "elevation_m": round(elev, 1),
+            "active_days": active_days,
+        },
+        "weekly": weekly,
+        "recent": recent,
+        "sport_mix": sport_mix_rows(in_window),
+    }

@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import sys
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 API_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_ROOT))
 
-from dashboard import build_dashboard_payload
+from dashboard import athlete_today, build_dashboard_payload, parse_activity_ts
+from mock.client import load_fixture
 from strava_api import LiveStravaClient, StravaAPIError
 
 
@@ -81,8 +82,38 @@ class DashboardWindowTests(unittest.TestCase):
             _activity(id=2, utc_offset=-25200, start_date_local="2026-12-20T09:00:00Z"),
             _activity(id=3, utc_offset=32400, start_date="2026-12-24T01:00:00Z"),
         ]
+        expected = (datetime.now(timezone.utc) + timedelta(seconds=-25200)).date()
+        self.assertEqual(athlete_today(activities), expected)
         payload = build_dashboard_payload(activities, window_days=7, today=None)
-        self.assertEqual(len(payload["heatmap"]), 7)
+        self.assertEqual(payload["heatmap"][-1]["date"], expected.isoformat())
+
+
+class MockFixtureDateTests(unittest.TestCase):
+    def test_fixture_shift_follows_current_local_day(self):
+        class FrozenDateTime(datetime):
+            current = datetime(2026, 12, 25, 8, 0, tzinfo=timezone.utc)
+
+            @classmethod
+            def now(cls, tz=None):
+                if tz is None:
+                    return cls.current.replace(tzinfo=None)
+                return cls.current.astimezone(tz)
+
+        with patch("mock.client.datetime", FrozenDateTime):
+            first = load_fixture()
+            newest = max(
+                parse_activity_ts(activity["start_date_local"]).date()
+                for activity in first["activities"]
+            )
+            self.assertEqual(newest.isoformat(), "2026-12-25")
+
+            FrozenDateTime.current = datetime(2026, 12, 26, 8, 0, tzinfo=timezone.utc)
+            second = load_fixture()
+            newest = max(
+                parse_activity_ts(activity["start_date_local"]).date()
+                for activity in second["activities"]
+            )
+            self.assertEqual(newest.isoformat(), "2026-12-26")
 
 
 class LiveStravaClientTests(unittest.TestCase):

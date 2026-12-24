@@ -5,7 +5,6 @@ import math
 import random
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +26,19 @@ def _shift_activity(activity: dict[str, Any], days: int) -> dict[str, Any]:
     return shifted
 
 
-@lru_cache(maxsize=1)
-def load_fixture() -> dict[str, Any]:
-    with _FIXTURE_PATH.open(encoding="utf-8") as handle:
-        payload = json.load(handle)
+_RAW_FIXTURE: dict[str, Any] | None = None
 
+
+def _raw_fixture() -> dict[str, Any]:
+    global _RAW_FIXTURE
+    if _RAW_FIXTURE is None:
+        with _FIXTURE_PATH.open(encoding="utf-8") as handle:
+            _RAW_FIXTURE = json.load(handle)
+    return _RAW_FIXTURE
+
+
+def load_fixture() -> dict[str, Any]:
+    payload = _raw_fixture()
     activities = payload["activities"]
     newest_local = max(
         parse_activity_ts(activity["start_date_local"]).date()
@@ -40,11 +47,10 @@ def load_fixture() -> dict[str, Any]:
     offset = int(activities[0].get("utc_offset") or 0)
     today = (datetime.now(timezone.utc) + timedelta(seconds=offset)).date()
     shift_days = (today - newest_local).days
-    payload = {
+    return {
         "athlete": payload["athlete"],
         "activities": [_shift_activity(activity, shift_days) for activity in activities],
     }
-    return payload
 
 
 def fetch_fixture_activities(after_epoch, before_epoch, page, per_page: int = 200) -> list[dict]:

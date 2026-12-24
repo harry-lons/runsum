@@ -43,7 +43,22 @@ function formatWhen(iso) {
   });
 }
 
-function StreamTooltip({ active, payload, label, unit, units }) {
+function swimDistanceUnit(units) {
+  return units === 'metric' ? 'm' : 'yd';
+}
+
+function streamDistanceValue(meters, sport, units) {
+  if (isSwimSport(sport)) {
+    return units === 'metric' ? Number(meters) : Number(meters) * YARDS_PER_METER;
+  }
+  return convertDistance(meters, units);
+}
+
+function streamDistanceUnit(sport, units) {
+  return isSwimSport(sport) ? swimDistanceUnit(units) : distanceUnit(units);
+}
+
+function StreamTooltip({ active, payload, label, unit, units, sport, distanceDigits }) {
   if (!active || !payload?.length) return null;
   const value = payload[0].value;
   let display = value;
@@ -53,7 +68,7 @@ function StreamTooltip({ active, payload, label, unit, units }) {
   return (
     <div className="dash-tooltip">
       <div className="dash-tooltip__label">
-        {Number(label).toFixed(1)} {distanceUnit(units)}
+        {Number(label).toFixed(distanceDigits)} {streamDistanceUnit(sport, units)}
       </div>
       <div className="dash-tooltip__value">{display}</div>
     </div>
@@ -113,12 +128,12 @@ export default function ActivityDetail() {
   const sport = sportOf(data);
   const swim = isSwimSport(sport);
   const paceUnitLabel = swim ? `/100${units === 'metric' ? 'm' : 'y'}` : `/${distanceUnit(units)}`;
-  const distanceDigits = metersOf(data) > 0 && metersOf(data) < 3000 ? 2 : 1;
+  const distanceDigits = swim ? 0 : metersOf(data) > 0 && metersOf(data) < 3000 ? 2 : 1;
   const series =
     streams?.distance_m?.map((meters, i) => {
       const pace = streamPaceSeconds(streams, i, sport, units);
       return {
-        distance: Number(convertDistance(meters, units).toFixed(3)),
+        distance: Number(streamDistanceValue(meters, sport, units).toFixed(swim ? 1 : 3)),
         pace,
         paceLabel: pace != null ? `${formatClock(pace)} ${paceUnitLabel}` : null,
         hr: streams.heartrate?.[i],
@@ -225,7 +240,7 @@ export default function ActivityDetail() {
                         width={44}
                         tickCount={5}
                       />
-                      <Tooltip content={<StreamTooltip unit="pace" units={units} />} />
+                      <Tooltip content={<StreamTooltip unit="pace" units={units} sport={sport} distanceDigits={distanceDigits} />} />
                       <Line
                         type="linear"
                         dataKey="pace"
@@ -263,7 +278,7 @@ export default function ActivityDetail() {
                         tickLine={false}
                         width={36}
                       />
-                      <Tooltip content={<StreamTooltip unit="hr" units={units} />} />
+                      <Tooltip content={<StreamTooltip unit="hr" units={units} sport={sport} distanceDigits={distanceDigits} />} />
                       <Area
                         type="linear"
                         dataKey="hr"
@@ -300,7 +315,7 @@ export default function ActivityDetail() {
                         tickLine={false}
                         width={40}
                       />
-                      <Tooltip content={<StreamTooltip unit="elev" units={units} />} />
+                      <Tooltip content={<StreamTooltip unit="elev" units={units} sport={sport} distanceDigits={distanceDigits} />} />
                       <Area
                         type="linear"
                         dataKey="elev"

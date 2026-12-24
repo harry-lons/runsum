@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+# Each row is (group key, singular noun, plural noun, Strava sport_type values).
 _GROUPS: list[tuple[str, str, str, frozenset[str]]] = [
     ("run", "run", "runs", frozenset({"Run", "TrailRun", "VirtualRun"})),
     (

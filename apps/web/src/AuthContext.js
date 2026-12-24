@@ -6,18 +6,12 @@ export const AuthContext = createContext(null);
 
 const AUTH_SKIP_PATHS = new Set(["/needlogin", "/about", "/FAQ"]);
 
-// Unified component to handle all authentication
 export default function AuthProvider({ children }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [firstName, setFirstName] = useState("");
     const [authReady, setAuthReady] = useState(false);
 
-    // Try logging in 
-    // 1. Try to log in from JWT saved to cookie
-    // 2. Else try to log in from code in URL bar (on login to landing/dashboard)
-    // 3. Else redirect to need login page
     const login = async () => {
-        // Try to log in from JWT saved to cookie
         const i_am = await whoAmI().then(data => {
             if (data != null && data['success']) {
                 setFirstName(data['first_name'])
@@ -33,7 +27,6 @@ export default function AuthProvider({ children }) {
             return true
         }
 
-        // try getting & using code from url instead
         const searchParams = new URLSearchParams(window.location.search);
         let code = ""
         if (searchParams.has('code')) {

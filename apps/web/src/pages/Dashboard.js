@@ -7,6 +7,7 @@ import { DASHBOARD_WINDOW_DAYS } from './dashboard/period';
 import WeeklyChart from './dashboard/WeeklyChart';
 import PaceChart from './dashboard/PaceChart';
 import ActivityHeatmap from './dashboard/ActivityHeatmap';
+import { runHighlights, runTotals } from './dashboard/runStats';
 import { parseStravaLocalDateTime } from './dashboard/stravaLocalTime';
 import {
   distanceUnit,
@@ -118,6 +119,8 @@ function Dashboard() {
   const summary = data?.summary;
   const name = auth?.firstName || data?.athlete?.first_name || '';
   const waitingOnAuth = !auth?.authReady;
+  const runs = runTotals(data?.recent);
+  const highlights = runHighlights(data?.recent);
 
   return (
     <div className="dashboard-page">
@@ -158,7 +161,7 @@ function Dashboard() {
               <p className="dashboard__lede">
                 {(summary.sessions || [])
                   .map((session) => session.label)
-                  .join(' · ') || `${summary.run_count} runs`}
+                  .join(' · ')}
                 {data.mock ? ' · demo data' : ''}
               </p>
             </header>
@@ -170,8 +173,8 @@ function Dashboard() {
               </div>
               <div className="dashboard__kpi">
                 <div className="dashboard__kpi-value">
-                  {summary.run_distance_m
-                    ? formatPace(summary.run_distance_m, summary.run_moving_s, units).replace(` / ${distanceUnit(units)}`, '')
+                  {runs.distance_m
+                    ? formatPace(runs.distance_m, runs.moving_s, units).replace(` / ${distanceUnit(units)}`, '')
                     : '—'}
                 </div>
                 <div className="dashboard__kpi-label">Avg run pace /{distanceUnit(units)}</div>
@@ -217,7 +220,7 @@ function Dashboard() {
 
             <section className="dashboard__section">
               <h2 className="dashboard__section-title">Run pace trend</h2>
-              <PaceChart weekly={data.weekly} units={units} />
+              <PaceChart recent={data.recent} units={units} />
             </section>
 
             <section
@@ -276,11 +279,11 @@ function Dashboard() {
               </div>
             </section>
 
-            {data.highlights?.length > 0 && (
+            {highlights.length > 0 && (
               <section className="dashboard__section">
                 <h2 className="dashboard__section-title">Highlights</h2>
                 <ul className="dash-highlights">
-                  {data.highlights.map((h) => (
+                  {highlights.map((h) => (
                     <li key={h.label} className="dash-highlights__row">
                       <span className="dash-highlights__label">{highlightLabel(h, units)}</span>
                       <span className="dash-highlights__name">{h.name}</span>

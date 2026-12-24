@@ -61,10 +61,6 @@ def activity_sport(activity: dict[str, Any]) -> str:
     return activity.get("sport_type") or activity.get("type") or "Workout"
 
 
-def is_run(activity: dict[str, Any]) -> bool:
-    return session_group(activity_sport(activity))[0] == "run"
-
-
 def session_group(sport: str) -> tuple[str, str, str]:
     if sport in _TYPE_TO_GROUP:
         return _TYPE_TO_GROUP[sport]

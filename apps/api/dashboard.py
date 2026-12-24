@@ -6,7 +6,6 @@ from typing import Any
 
 from sport_sessions import (
     activity_sport,
-    is_run,
     session_group,
     session_icon_label,
     sport_mix_rows,
@@ -206,13 +205,10 @@ def build_dashboard_payload(
     in_window, today = activities_in_local_window(activities, window_days, today)
     window_start = today - timedelta(days=max(window_days, 1) - 1)
 
-    runs = [a for a in in_window if is_run(a)]
     sessions = summarize_sessions(in_window)
 
     total_distance = sum(a.get("distance") or 0 for a in in_window)
     total_moving = sum(a.get("moving_time") or 0 for a in in_window)
-    run_distance = sum(a.get("distance") or 0 for a in runs)
-    run_moving = sum(a.get("moving_time") or 0 for a in runs)
     elev = sum(a.get("total_elevation_gain") or 0 for a in in_window)
 
     weeks: dict[str, dict[str, float]] = {}
@@ -222,8 +218,6 @@ def build_dashboard_payload(
         weeks[cursor.isoformat()] = {
             "distance_m": 0.0,
             "moving_s": 0.0,
-            "run_distance_m": 0.0,
-            "run_moving_s": 0.0,
             "count": 0,
         }
         cursor += timedelta(days=7)
@@ -234,19 +228,12 @@ def build_dashboard_payload(
             weeks[key] = {
                 "distance_m": 0.0,
                 "moving_s": 0.0,
-                "run_distance_m": 0.0,
-                "run_moving_s": 0.0,
                 "count": 0,
             }
         bucket = weeks[key]
-        dist = float(activity.get("distance") or 0)
-        moving = float(activity.get("moving_time") or 0)
-        bucket["distance_m"] += dist
-        bucket["moving_s"] += moving
+        bucket["distance_m"] += float(activity.get("distance") or 0)
+        bucket["moving_s"] += float(activity.get("moving_time") or 0)
         bucket["count"] += 1
-        if is_run(activity):
-            bucket["run_distance_m"] += dist
-            bucket["run_moving_s"] += moving
 
     weekly = []
     for key in sorted(weeks.keys()):
@@ -254,8 +241,7 @@ def build_dashboard_payload(
         weekly.append({
             "week_start": key,
             "distance_m": round(bucket["distance_m"], 1),
-            "run_distance_m": round(bucket["run_distance_m"], 1),
-            "run_moving_s": int(bucket["run_moving_s"]),
+            "moving_s": int(bucket["moving_s"]),
             "activities": int(bucket["count"]),
         })
 
@@ -280,60 +266,20 @@ def build_dashboard_payload(
             "strava_url": f"https://www.strava.com/activities/{activity.get('id')}",
         })
 
-    highlights = []
-    if runs:
-        longest = max(runs, key=lambda a: a.get("distance") or 0)
-        fastest = min(
-            (
-                a for a in runs
-                if (a.get("distance") or 0) >= 3000 and (a.get("moving_time") or 0) > 0
-            ),
-            key=lambda a: (a.get("moving_time") or 1) / max(a.get("distance") or 1, 1),
-            default=None,
-        )
-        climbiest = max(runs, key=lambda a: a.get("total_elevation_gain") or 0)
-        highlights.append({
-            "label": "Longest run",
-            "name": longest.get("name"),
-            "kind": "distance",
-            "distance_m": round(float(longest.get("distance") or 0), 1),
-            "id": longest.get("id"),
-        })
-        if fastest:
-            highlights.append({
-                "label": "Fastest pace",
-                "name": fastest.get("name"),
-                "kind": "pace",
-                "distance_m": round(float(fastest.get("distance") or 0), 1),
-                "moving_time": int(fastest.get("moving_time") or 0),
-                "id": fastest.get("id"),
-            })
-        highlights.append({
-            "label": "Most elevation",
-            "name": climbiest.get("name"),
-            "kind": "elevation",
-            "elevation_m": round(float(climbiest.get("total_elevation_gain") or 0), 1),
-            "id": climbiest.get("id"),
-        })
-
     return {
         "window_days": window_days,
         "heatmap": heatmap,
         "as_of": datetime.now(timezone.utc).isoformat(),
         "summary": {
             "activity_count": len(in_window),
-            "run_count": len(runs),
             "sessions": sessions,
             "distance_m": round(total_distance, 1),
             "moving_time_label": format_duration(total_moving),
             "moving_time_s": int(total_moving),
-            "run_distance_m": round(run_distance, 1),
-            "run_moving_s": int(run_moving),
             "elevation_m": round(elev, 1),
             "active_days": active_days,
         },
         "weekly": weekly,
         "recent": recent,
-        "highlights": highlights,
         "sport_mix": sport_mix_rows(in_window),
     }

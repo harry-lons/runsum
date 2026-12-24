@@ -47,12 +47,9 @@ const sample = {
   mock: true,
   summary: {
     activity_count: 12,
-    run_count: 10,
     distance_m: 68558.0544,
     moving_time_label: '5h 12m',
     moving_time_s: 18720,
-    run_distance_m: 16093.44,
-    run_moving_s: 4620,
     elevation_m: 365.8,
     active_days: 1,
     sessions: [
@@ -63,9 +60,9 @@ const sample = {
     ],
   },
   weekly: [
-    { week_start: '2026-11-03', distance_m: 16415.3, run_distance_m: 16415.3, run_moving_s: 4700, activities: 3 },
-    { week_start: '2026-11-10', distance_m: 22691.8, run_distance_m: 19312.1, run_moving_s: 5460, activities: 4 },
-    { week_start: '2026-11-17', distance_m: 29451.0, run_distance_m: 25749.5, run_moving_s: 7360, activities: 5 },
+    { week_start: '2026-11-03', distance_m: 16415.3, moving_s: 4700, activities: 3 },
+    { week_start: '2026-11-10', distance_m: 22691.8, moving_s: 5460, activities: 4 },
+    { week_start: '2026-11-17', distance_m: 29451.0, moving_s: 7360, activities: 5 },
   ],
   recent: [
     {
@@ -93,7 +90,6 @@ const sample = {
       strava_url: 'https://www.strava.com/activities/3',
     },
   ],
-  highlights: [{ label: 'Longest run', name: 'Long run', kind: 'distance', distance_m: 26071.3728, id: 2 }],
   sport_mix: [
     { type: 'Run', count: 10, distance_m: 64373.76 },
     { type: 'Ride', count: 2, distance_m: 4184.2944 },
@@ -135,10 +131,10 @@ test('renders dashboard metrics from API payload', async () => {
   expect(screen.getByText('1/28')).toBeInTheDocument();
   expect(screen.getByText('Days active')).toBeInTheDocument();
   expect(screen.getByText('42.6')).toBeInTheDocument();
-  expect(screen.getByText('7:42')).toBeInTheDocument();
-  expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();
+  expect(screen.getAllByText('7:31').length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Tempo — Riverside/).length).toBeGreaterThan(0);
   expect(screen.getByText('Speed')).toBeInTheDocument();
-  expect(screen.getByText('7:31 / mi')).toBeInTheDocument();
+  expect(screen.getAllByText('7:31 / mi').length).toBeGreaterThan(0);
   expect(screen.getByText('15.1 mph')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /switch to metric units/i })).toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument();
@@ -193,7 +189,7 @@ test('scrolls to the selected calendar day in the activity list', async () => {
   wrap(<Dashboard />);
 
   await waitFor(() => {
-    expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Tempo — Riverside/).length).toBeGreaterThan(0);
   });
 
   fireEvent.click(screen.getByRole('button', { name: 'Show Nov 22' }));
@@ -219,13 +215,13 @@ test('switches recent speed and distance to metric units', async () => {
   wrap(<Dashboard />);
 
   await waitFor(() => {
-    expect(screen.getByText(/Tempo — Riverside/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Tempo — Riverside/).length).toBeGreaterThan(0);
   });
 
   fireEvent.click(screen.getByRole('button', { name: /switch to metric units/i }));
 
   await waitFor(() => {
-    expect(screen.getByText('4:40 / km')).toBeInTheDocument();
+    expect(screen.getAllByText('4:40 / km').length).toBeGreaterThan(0);
   });
   expect(screen.getByText('24.3 km/h')).toBeInTheDocument();
   expect(screen.getByText('Kilometers')).toBeInTheDocument();
@@ -238,10 +234,9 @@ test('shows empty state when there are no activities', async () => {
       ok: true,
       json: async () => ({
         ...sample,
-        summary: { ...sample.summary, activity_count: 0, run_count: 0, distance_m: 0 },
+        summary: { ...sample.summary, activity_count: 0, distance_m: 0 },
         recent: [],
         weekly: [],
-        highlights: [],
       }),
     })
   );

@@ -8,6 +8,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { distanceUnit, formatClock, paceSeconds } from '../../units';
+import { weeklyRunPaceRows } from './runStats';
 
 function shortWeekLabel(isoDate) {
   if (!isoDate) return '';
@@ -27,13 +28,13 @@ function ChartTooltip({ active, payload, label, units }) {
   );
 }
 
-export default function PaceChart({ weekly, units = 'imperial' }) {
-  const data = (weekly || [])
+export default function PaceChart({ recent, units = 'imperial' }) {
+  const data = weeklyRunPaceRows(recent)
     .map((w) => ({
       week_start: w.week_start,
       paceSec:
-        w.run_distance_m && w.run_moving_s
-          ? paceSeconds(w.run_distance_m, w.run_moving_s, units)
+        w.distance_m && w.moving_s
+          ? paceSeconds(w.distance_m, w.moving_s, units)
           : null,
     }))
     .filter((w) => w.paceSec != null);

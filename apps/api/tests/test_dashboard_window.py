@@ -62,20 +62,6 @@ class DashboardWindowTests(unittest.TestCase):
         self.assertEqual(weeks.get("2026-12-14"), 1)
         self.assertNotEqual(weeks.get("2026-12-21"), 1)
 
-    def test_slow_run_highlight_does_not_need_formatted_pace(self):
-        activities = [
-            _activity(
-                distance=4000,
-                moving_time=9000,
-                start_date="2026-12-20T16:00:00Z",
-                start_date_local="2026-12-20T09:00:00Z",
-            )
-        ]
-        payload = build_dashboard_payload(activities, window_days=28, today=date(2026, 12, 24))
-        fastest = next(row for row in payload["highlights"] if row["kind"] == "pace")
-        self.assertEqual(fastest["distance_m"], 4000)
-        self.assertNotIn("value", fastest)
-
     def test_majority_offset_sets_today(self):
         activities = [
             _activity(utc_offset=-25200),
